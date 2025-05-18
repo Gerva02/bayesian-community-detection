@@ -24,7 +24,6 @@ library(salso)
 ## Montecarlo Study 
 ```{r}
 P_true <- matrix(c(0.3 , 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
-B <- 2000
 k_true <- 3
 n <- 100
 ```
@@ -37,6 +36,7 @@ z_i_true
 generate the adj matrix (ie the connection ) from the "real" labels and the "real" P 
 (probabily the code is not the most efficent)
 ```{r}
+set.seed(3213)
 #inizialize the matrix of all A
 A <- matrix(rep(NA, n*n), ncol= 100,nrow=100)
 #sets the diagonal to 0 
@@ -46,8 +46,8 @@ i<-1
 while (i < n ){
   j<-i+1
   while (j < n+1){
-    # for pair i-j of obs 
-    # it checks the prob to be connected and generates a bernulli
+    # for pair i-j of obs (it first check which group they belong to i.e z_i_true[j]) 
+    # then it checks the prob to be connected P_true[... , ...] and generates a bernulli
     A[i,j] <- rbinom(n=1, size=1,
                      prob = P_true[ z_i_true[i], z_i_true[j] ] )
     j<- j+1
@@ -60,8 +60,41 @@ A[lower.tri(A)] = t(A)[lower.tri(A)]
 
 Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
 
+let's calculate the two main quantities that we need for the algorithms
+
+```{r}
+O_ab<- matrix(rep(NA,k_true**2), ncol=k_true, nrow=k_true)
+
+```
+
 
 ## Algo 1
+Fix hyper parameters
+```{r}
+B <- 2000
+alpha = beta = gamma = 1 
+k <- c(3,4)
+```
+
+we inizialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
+
+```{r}
+set.seed(3213)
+z_i <- sample(1:3,size=n,replace=T)
+z_i
+```
+
+```{r}
+set.seed(3213)
+P <- matrix()
+
+for (j in B){
+  for (i in n){
+    
+  }
+}
+```
+
 
 
 ## Algo 2 
