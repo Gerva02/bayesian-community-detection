@@ -30,15 +30,15 @@ n <- 100
 
 We create the "real vector" of $z_i$
 ```{r}
-z_i_true = c(rep(1,60), rep(2,20), rep(3,20))
-z_i_true
+z_true = c(rep(1,60), rep(2,20), rep(3,20))
+z_true
 ```
 generate the adj matrix (ie the connection ) from the "real" labels and the "real" P 
 (probabily the code is not the most efficent)
 ```{r}
 set.seed(3213)
 #inizialize the matrix of all A
-A <- matrix(rep(NA, n*n), ncol= 100,nrow=100)
+A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
 #sets the diagonal to 0 
 diag(A ) <- 0
 i<-1
@@ -49,7 +49,7 @@ while (i < n ){
     # for pair i-j of obs (it first check which group they belong to i.e z_i_true[j]) 
     # then it checks the prob to be connected P_true[... , ...] and generates a bernulli
     A[i,j] <- rbinom(n=1, size=1,
-                     prob = P_true[ z_i_true[i], z_i_true[j] ] )
+                     prob = P_true[ z_true[i], z_true[j] ] )
     j<- j+1
   }
   i<- i+1
@@ -62,10 +62,27 @@ Ok now that we have A, as I understand we discard any previous knowledge of the 
 
 let's calculate the two main quantities that we need for the algorithms
 
-```{r}
-O_ab<- matrix(rep(NA,k_true**2), ncol=k_true, nrow=k_true)
 
+```{r}
+#to rewrite completly 
+O_ab<- function(z){
+  mat <- matrix(rep(NA,k_true**2), ncol=k_true, nrow=k_true)
+  s=0
+      while (i < n ){
+          j<-i+1
+          while (j < n+1){
+            s = s+ as.numeric(
+              (z[i]== 1 & z[j]== 2 ))*A[i,j]
+            j<- j+1
+          }
+          i<- i+1
+        }
+
+  return(s)
+}
+O_ab(z)
 ```
+
 
 
 ## Algo 1
@@ -80,8 +97,8 @@ we inizialize randomly (cold start), idk a smarter way to do it (maybe k-means??
 
 ```{r}
 set.seed(3213)
-z_i <- sample(1:3,size=n,replace=T)
-z_i
+z <- sample(1:3,size=n,replace=T)
+z
 ```
 
 ```{r}
