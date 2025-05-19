@@ -60,27 +60,60 @@ A[lower.tri(A)] = t(A)[lower.tri(A)]
 
 Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
 
-let's calculate the two main quantities that we need for the algorithms
 
+Let's write a function for the two main quantities we will need
+(this derivation is a bit sketch hopefully it all right )
+\begin{align}
+O_{ab} & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when } i=j \quad A_{ij}=0\\
+ & = \sum_{i}\sum_{j}\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
+ & = q^{a}A_{ij}q^{b} \\
+ \underbrace{ Q  }_{ n\times k }  & = [ q^{(1)},\dots,q^{(k)}] \\
+(Q^{T}AQ)_{ab}  & = 
+\sum_{i}^{}\sum_{j}^{}Q_{ia}A_{ij}Q_{jb} \\
+ & =\sum_{i}^{}\sum_{j}^{}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b) \\
+ & \text{Hence it should be } \\
+O & = (Q^{T}AQ)
+\end{align}
+
+In this formula when a=b (i, j) and (j,i) are counted twice so we ought to divide the diagonal by 2 
 
 ```{r}
-#to rewrite completly 
-O_ab<- function(z){
-  mat <- matrix(rep(NA,k_true**2), ncol=k_true, nrow=k_true)
-  s=0
-      while (i < n ){
-          j<-i+1
-          while (j < n+1){
-            s = s+ as.numeric(
-              (z[i]== 1 & z[j]== 2 ))*A[i,j]
-            j<- j+1
-          }
-          i<- i+1
-        }
-
-  return(s)
+# k is an argument beacuse we need to also calculate with k=4 (ie the overfitted model) this quanitity 
+O_ab <- function(A, z, k ){
+  #use the same function as before 
+  Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
+  for (j in 1:k){
+    
+    Q[,j]<-as.numeric(z==j)
+  }
+  mat<-t(Q) %*% A %*% Q
+  diag(mat) <- diag(mat)/2
+  mat
 }
-O_ab(z)
+
+N_ab <- function( z, k ){
+  #use the same function as before 
+  Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
+  for (j in 1:k){
+    
+    Q[,j]<-as.numeric(z==j)
+  }
+  mat <-t(Q) %*% ((matrix(rep(1,n**2),ncol=n,nrow=n)- diag(ncol=n,nrow=n))) %*% Q
+  diag(mat) <- diag(mat)/2
+  mat
+}
+
+N_ab_2 <- function( z, k ){
+  n_a    <- tabulate(z, nbins = k)  
+  N      <- outer(n_a, n_a, "*")    
+  diag(N) <- choose(n_a ,2 )
+  N   
+}
+
+O_ab(A,z_true,k=3) # number of connection actually made between groups
+N_ab(z_true,k=3) # maximum number of connection possibile 
+N_ab_2(z_true,k=3)
+O_ab(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similiar to matrix P 
 ```
 
 
@@ -103,10 +136,14 @@ z
 
 ```{r}
 set.seed(3213)
-P <- matrix()
+
 
 for (j in B){
+  O <- O_ab(A,z,k=3)
+  N <- N_ab(z,k=3)
+  P[a,b] <- rbeta(O[a,b]+alpha, N[a,b] - O[a,b] +beta)
   for (i in n){
+    
     
   }
 }
