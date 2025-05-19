@@ -157,6 +157,25 @@ z <- sample(1:3,size=n,replace=T)
 z
 ```
 
+we ought to write a function to sample from that nightmare of a distribution 
+```{r}
+draw_z <-function(P,k=3,i){
+  #should be a vector kx1 right?
+  
+  prio <- tabulate(z[-i],nbis=k)
+  
+
+  
+  out <- prio* post
+  out
+}
+draw_z 
+```
+
+
+
+
+
 ```{r}
 set.seed(3213)
 
@@ -171,7 +190,7 @@ for (j in B){
   P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
   P[lower.tri(P)] <- t(P)[lower.tri(P)] 
   for (i in n){
-  # che devo fare? 
+    z[i]
   }
   P
 }
