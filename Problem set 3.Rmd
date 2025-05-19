@@ -58,6 +58,29 @@ while (i < n ){
 A[lower.tri(A)] = t(A)[lower.tri(A)]
 ```
 
+
+modo equivalente di fare la stessa cosa
+```{r}
+set.seed(3213)
+n <- length(z_true)
+
+#build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
+prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
+
+#sample only the upper-triangular Bernoulli outcomes
+A1 <- matrix(0, n, n)                      # initialise, diag already 0
+keep <- upper.tri(A)                        
+
+A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
+
+# mirror to lower triangle to make A symmetric
+A1 <- A1 + t(A1)
+```
+
+
+
+
+
 Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
 
 
@@ -141,12 +164,18 @@ set.seed(3213)
 for (j in B){
   O <- O_ab(A,z,k=3)
   N <- N_ab(z,k=3)
-  P[a,b] <- rbeta(O[a,b]+alpha, N[a,b] - O[a,b] +beta)
+  shape1 <- O + alpha               
+  shape2 <- N - O + beta
+  P <- matrix(0, k, k)
+  keep <- upper.tri(P, diag = TRUE)
+  P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
+  P[lower.tri(P)] <- t(P)[lower.tri(P)] 
   for (i in n){
-    
-    
+  # che devo fare? 
   }
+  P
 }
+P
 ```
 
 
