@@ -34,10 +34,10 @@ z_true = c(rep(1,60), rep(2,20), rep(3,20))
 z_true
 ```
 generate the adj matrix (ie the connection ) from the "real" labels and the "real" P 
-(probabily the code is not the most efficent)
+(probably the code is not the most efficient)
 ```{r}
 set.seed(3213)
-#inizialize the matrix of all A
+#initialize the matrix of all A
 A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
 #sets the diagonal to 0 
 diag(A ) <- 0
@@ -58,17 +58,32 @@ while (i < n ){
 A[lower.tri(A)] = t(A)[lower.tri(A)]
 ```
 
+no need to use a while, actually:
+```{r}
+set.seed(3213)
+A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
+diag(A) <- 0
+
+for (i in 1:(n-1))
+{
+  for (j in (i+1):n)
+  {
+    A[i,j]=rbinom(n=1, size=1, prob = P_true[z_true[i], z_true[j] ] )
+  }
+}
+A=A+t(A)
+```
+
 
 modo equivalente di fare la stessa cosa
 ```{r}
 set.seed(3213)
-n <- length(z_true)
 
 #build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
 prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
 
 #sample only the upper-triangular Bernoulli outcomes
-A1 <- matrix(0, n, n)                      # initialise, diag already 0
+A1 <- matrix(0, n, n)                      # initialize, diag already 0
 keep <- upper.tri(A)                        
 
 A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
@@ -86,27 +101,28 @@ Ok now that we have A, as I understand we discard any previous knowledge of the 
 
 Let's write a function for the two main quantities we will need
 (this derivation is a bit sketch hopefully it all right )
+$$
 \begin{align}
-O_{ab} & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when } i=j \quad A_{ij}=0\\
- & = \sum_{i}\sum_{j}\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
- & = q^{a}A_{ij}q^{b} \\
- \underbrace{ Q  }_{ n\times k }  & = [ q^{(1)},\dots,q^{(k)}] \\
+O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when } i=j \quad A_{ij}=0\\
+ & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
+ & = q^{a}Aq^{b} \\
+ \underbrace{ Q  }_{ n\times k }  & = [ q^{1}|\dots|q^{k}] \\
 (Q^{T}AQ)_{ab}  & = 
-\sum_{i}^{}\sum_{j}^{}Q_{ia}A_{ij}Q_{jb} \\
- & =\sum_{i}^{}\sum_{j}^{}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b) \\
+\sum_{i=1}^{n}\sum_{j=1}^{n}Q_{ia}A_{ij}Q_{jb} \\
+ & =\sum_{i=1}^{n}\sum_{j=1}^{n}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b) \\
  & \text{Hence it should be } \\
-O & = (Q^{T}AQ)
+O(z) & = Q^{T}AQ
 \end{align}
+$$
 
 In this formula when a=b (i, j) and (j,i) are counted twice so we ought to divide the diagonal by 2 
 
 ```{r}
-# k is an argument beacuse we need to also calculate with k=4 (ie the overfitted model) this quanitity 
+# k is an argument because we need to also calculate with k=4 (ie the overfitted model) this quantity 
 O_ab <- function(A, z, k ){
   #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
   for (j in 1:k){
-    
     Q[,j]<-as.numeric(z==j)
   }
   mat<-t(Q) %*% A %*% Q
@@ -118,7 +134,6 @@ N_ab <- function( z, k ){
   #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
   for (j in 1:k){
-    
     Q[,j]<-as.numeric(z==j)
   }
   mat <-t(Q) %*% ((matrix(rep(1,n**2),ncol=n,nrow=n)- diag(ncol=n,nrow=n))) %*% Q
@@ -129,14 +144,14 @@ N_ab <- function( z, k ){
 N_ab_2 <- function( z, k ){
   n_a    <- tabulate(z, nbins = k)  
   N      <- outer(n_a, n_a, "*")    
-  diag(N) <- choose(n_a ,2 )
+  diag(N) <- choose(n_a,2)
   N   
 }
 
-O_ab(A,z_true,k=3) # number of connection actually made between groups
-N_ab(z_true,k=3) # maximum number of connection possibile 
+O_ab(A,z_true,k=3) # number of connections actually made between groups
+N_ab(z_true,k=3) # maximum number of connection possible 
 N_ab_2(z_true,k=3)
-O_ab(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similiar to matrix P 
+O_ab(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P 
 ```
 
 
@@ -149,7 +164,7 @@ alpha = beta = gamma = 1
 k <- c(3,4)
 ```
 
-we inizialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
+we initialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
 
 ```{r}
 set.seed(3213)
@@ -163,8 +178,6 @@ draw_z <-function(P,k=3,i){
   #should be a vector kx1 right?
   
   prio <- tabulate(z[-i],nbis=k)
-  
-
   
   out <- prio* post
   out
