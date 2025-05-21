@@ -210,7 +210,7 @@ N_a <- function(z,k){
 prior_prob <-function(k=3,ind, gamma){
   p_zi <- rep(0,k)
   p_zi <- ((N_a(z,k)-N_a_i(z,k,ind))+ gamma)/(n-1+gamma*k)
-  return(p_zi)
+  return(p_zi) 
 }
 #prior_pred(3,3,gamma)
 ```
@@ -233,12 +233,12 @@ post_prob<-function(P,ind,k=3){
  a <- 1:k
 
  Paz<-P[a, z[(ind+1):n]]
- Aij <- A[i,(ind+1):n]
+ Aij <- A[ind,(ind+1):n]
  #trully unreadble garbage that might actualy work (all vectorized)
  SFSA <- ((Paz)**Aij)*((1-Paz)**(1-Aij))
  first_bit<-apply(SFSA,  MARGIN= 1, FUN= prod)
  Paz2<-P[z[1:(ind-1)], a ]
- Aij2 <- A[1:(ind-1), i]
+ Aij2 <- A[1:(ind-1), ind]
  #trully unreadble garbage that might actualy work (all vectorized)
  SFSA2 <- ((Paz2)**Aij2)*((1-Paz2)**(1-Aij2))
  second_bit<-apply(SFSA2,  MARGIN= 2, FUN= prod)
@@ -255,14 +255,14 @@ post_prob_2<-function(P,ind,k=3){
  #first PROD of the before last equation
  #ie we fix i and to the product after i 
  for (j in (ind+1):100){
-   p1 <- p1*(P[a,z[j]]**(A[i,j])) * ((1-P[a,z[j]])**(1-A[i,j]))
+   p1 <- p1*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
  }
  #second PROD of the before last equation
   #ie we fix i and to the product before i 
 for (k in 1:(ind-1)){
-  p2 <- p2*(P[z[k],a]**(A[k,i])) * ((1-P[z[k],a])**(1-A[k,i]))
+  p2 <- p2*(P[z[k],a]**(A[k,ind])) * ((1-P[z[k],a])**(1-A[k,ind]))
  }
-  return(p2*p1)
+  return( p2*p1) 
 }
 
 post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
@@ -285,7 +285,7 @@ for (k in 1:(ind-1)){
  }
   return( exp(p2+p1) ) # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
 }
-post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) #we are working with very small quantities probabily better to do the log 
+post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)  #we are working with very small quantities probabily better to do the log 
 #from the results it seems that the 1 method is just
 ```
 
