@@ -185,6 +185,14 @@ draw_z <-function(P,k=3,i){
 draw_z 
 ```
 
+```{r}
+N_a_i <- function( z, k, i ){
+  
+}
+prior_pred_z <-function(k=3,i, gamma){
+
+}
+```
 
 
 
