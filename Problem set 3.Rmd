@@ -186,12 +186,39 @@ draw_z
 ```
 
 ```{r}
-N_a_i <- function( z, k, i ){
-  
+# we have calculate n_a(zi) fixing i, a<=k 
+# here we obtain a vector of 0 and 1, a vector with 1 if the position coincide  
+#  with the value of zi and 0 otherwise
+N_a_i <- function( z, k, i){
+  n_a_i <- rep(0, k)
+  for(a in 1:k) {
+     n_a_i[a] = as.numeric(z[i]==a)
+  }
+   return(n_a_i)
 }
-prior_pred_z <-function(k=3,i, gamma){
 
+# we have calculate the sum of the indicator function for i:1->n
+# obtain a vector in postion 1 the numer of zi=1, position 2 the number of zi=2, 
+# position 3 the number of zi=3
+N_a <- function(z,k){
+  na <- rep(0,k)
+  for (i in 1:n){
+    na = na + N_a_i(z,k,i)
+  }
+  return(na)
 }
+#N_a(z,3)
+
+# we calulate the prior probabibility using the formula (3)
+# we obtain the vector of the conditional probability in which in the first postion
+# we have the probability that z(i)=1 given z_(-i)
+# and so on for position 2 and 3
+prior_pred <-function(k=3,i, gamma){
+  p_zi <- rep(0,k)
+  p_zi <- ((N_a(z,k)-N_a_i(z,k,i))+ gamma)/(n-1+gamma*k)
+  return(p_zi)
+}
+#prior_pred(3,3,gamma)
 ```
 
 
