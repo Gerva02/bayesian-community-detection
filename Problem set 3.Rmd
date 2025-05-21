@@ -21,40 +21,36 @@ library(salso)
 ```
 
 
-## Montecarlo Study 
+## Monte Carlo Study 
 ```{r}
-P_true <- matrix(c(0.3 , 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
+P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
 k_true <- 3
 n <- 100
 ```
 
-We create the "real vector" of $z_i$
+We create the "real vector" of $z_i$:
 ```{r}
 z_true = c(rep(1,60), rep(2,20), rep(3,20))
 z_true
 ```
-generate the adj matrix (ie the connection ) from the "real" labels and the "real" P 
-(probably the code is not the most efficient)
+We generate the adjacency matrix (i. e. the connections) from the "real" labels and the "real" $P$: 
 
-
-no need to use a while, actually  :
 ```{r}
 set.seed(3213)
 A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
 diag(A) <- 0
-#such loops assigns only the coin toss to the upper matrix excluding the diagonal
+# such loops assigns only the coin toss to the upper matrix excluding the diagonal
 for (i in 1:(n-1))
 {
   for (j in (i+1):n)
   {
-       # for pair i-j of obs (it first check which group they belong to i.e z_i_true[j]) 
+    # for pair i-j of obs (it first checks which group they belong to i.e z_true[i],z_true[j]) 
     # then it checks the prob to be connected P_true[... ,
-    A[i,j]=rbinom(n=1, size=1, prob = P_true[z_true[i], z_true[j] ] )
+    A[i,j]=rbinom(n=1, size=1, prob = P_true[z_true[i], z_true[j]])
   }
 }
 
 A[lower.tri(A)] = t(A)[lower.tri(A)]
-
 ```
 
 
@@ -83,14 +79,11 @@ A1<-createA(P_true)
 ```
 
 
-
-
-
 Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
 
 
-Let's write a function for the two main quantities we will need
-(this derivation is a bit sketch hopefully it all right )
+We will need to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
+We may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
 O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when } i=j \quad A_{ij}=0\\
@@ -104,12 +97,12 @@ O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when
 O(z) & = Q^{T}AQ
 \end{align}
 $$
-
-In this formula when a=b (i, j) and (j,i) are counted twice so we ought to divide the diagonal by 2 
+Let's write a function to compute such quantity.
+In the previous formula, when $a=b$, (i, j) and (j,i) are counted twice, so we ought to divide the diagonal by 2. 
 
 ```{r}
 # k is an argument because we need to also calculate with k=4 (ie the overfitted model) this quantity 
-O_ab <- function(A, z, k ){
+O <- function(A, z, k ){
   #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
   for (j in 1:k){
@@ -120,7 +113,7 @@ O_ab <- function(A, z, k ){
   mat
 }
 
-N_ab <- function( z, k ){
+N <- function( z, k ){
   #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
   for (j in 1:k){
@@ -131,30 +124,28 @@ N_ab <- function( z, k ){
   mat
 }
 
-N_ab_2 <- function( z, k ){
+N_2 <- function( z, k ){
   n_a    <- tabulate(z, nbins = k)  
   N      <- outer(n_a, n_a, "*")    
   diag(N) <- choose(n_a,2)
   N   
 }
 
-O_ab(A,z_true,k=3) # number of connections actually made between groups
-N_ab(z_true,k=3) # maximum number of connection possible 
-N_ab_2(z_true,k=3)
-O_ab(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P 
+O(A,z_true,k=3) # number of connections actually made between groups
+N(z_true,k=3) # maximum number of connection possible 
+N_2(z_true,k=3)
+O(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P 
 ```
 
 
 
-## Algo 1
+# Algorithm 1: Gibbs sampler for SBM
+
 Fix hyper parameters
 ```{r}
-B <- 2000
-alpha = beta = gamma = 1 
-k_possible <- c(3,4)
 ```
 
-we initialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
+We initialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
 
 ```{r}
 set.seed(3213)
@@ -176,21 +167,23 @@ draw_z
 ```
 
 ```{r prior function}
-# we have calculate n_a(zi) fixing i, a<=k 
+# we have calculated n_a(zi) fixing i, a<=k 
 # here we obtain a vector of 0 and 1, a vector with 1 if the position coincide  
-#  with the value of zi and 0 otherwise
+# with the value of zi and 0 otherwise
 # funzione helper
 N_a_i <- function( z, k, i){
   n_a_i <- rep(0, k)
-  for(a in 1:k) {
-     n_a_i[a] = as.numeric(z[i]==a)
-  }
+  n_a_i[z[i]]=1
+# for(a in 1:k) {
+#     n_a_i[a] = as.numeric(z[i]==a)
+#  }
    return(n_a_i)
 }
+#N_a_i(z,3,2)
 
 
-# we have calculate the sum of the indicator function for i:1->n
-# obtain a vector in postion 1 the numer of zi=1, position 2 the number of zi=2, 
+# we have calculated the sum of the indicator function for i:1->n
+# obtain a vector in position 1 the number of zi=1, position 2 the number of zi=2, 
 # position 3 the number of zi=3
 #funzione helper
 N_a <- function(z,k){
@@ -202,116 +195,150 @@ N_a <- function(z,k){
 }
 #N_a(z,3)
 
-# we calulate the prior probabibility using the formula (3)
-# we obtain the vector of the conditional probability in which in the first postion
+N_a2=tabulate(z) # quicker
+
+# we calculate the prior probability using the formula (3)
+# we obtain the vector of the conditional probability in which in the first position
 # we have the probability that z(i)=1 given z_(-i)
 # and so on for position 2 and 3
-# input i -> output dist a priori 
-prior_prob <-function(k=3,ind, gamma){
+# input i -> output dist a priori
+
+# rename prior predictive?
+prior_prob <-function(k=3,ind,gamma){
   p_zi <- rep(0,k)
   p_zi <- ((N_a(z,k)-N_a_i(z,k,ind))+ gamma)/(n-1+gamma*k)
   return(p_zi) 
 }
-#prior_pred(3,3,gamma)
+
+#prior_prob(3,3,gamma)
 ```
 
 
 i tried to apply the before last formula it's easier to compute imho, and i think it's better to compute with logs 
+$$
 \begin{align}
- & \prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{kj} }(1-P_{z_{k}\ a})^{(1-A_{kj})} \text{ no diagonal needed} \\ 
+ & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
   & \sum_{j>i}^{} \log(P_{a\ z_{j}} )A_{ij} + (1-A_{ij})\log(1-P_{a\ z_{j}}) +  \\
- & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{kj}+(1-A_{kj})\log(1-P_{z_{k}\ a})
+ & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{ki}+(1-A_{ki})\log(1-P_{z_{k}\ a})
 \end{align}
+$$
 
 ```{r posterior}
 # all of these codes ought to be redone with in mind when ind = 99 
 # input the P, and i and the output the prob of A
 P<- matrix(1/3, nrow=3, ncol=3)
 
-# to be deleted it's not right somehow 
-post_prob<-function(P,ind,k=3){
- a <- 1:k
-
- Paz<-P[a, z[(ind+1):n]]
- Aij <- A[ind,(ind+1):n]
- #trully unreadble garbage that might actualy work (all vectorized)
- SFSA <- ((Paz)**Aij)*((1-Paz)**(1-Aij))
- first_bit<-apply(SFSA,  MARGIN= 1, FUN= prod)
- Paz2<-P[z[1:(ind-1)], a ]
- Aij2 <- A[1:(ind-1), ind]
- #trully unreadble garbage that might actualy work (all vectorized)
- SFSA2 <- ((Paz2)**Aij2)*((1-Paz2)**(1-Aij2))
- second_bit<-apply(SFSA2,  MARGIN= 2, FUN= prod)
-
- first_bit * second_bit
-  
-}
+#### to be deleted it's not right somehow 
+# post_prob<-function(P,ind,k=3){
+#  a <- 1:k
+# 
+#  Paz<-P[a, z[(ind+1):n]]
+#  Aij <- A[ind,(ind+1):n]
+#  #truly unreadable garbage that might actually work (all vectorized)
+#  SFSA <- ((Paz)**Aij)*((1-Paz)**(1-Aij))
+#  first_bit<-apply(SFSA,  MARGIN= 1, FUN= prod)
+#  Paz2<-P[z[1:(ind-1)], a ]
+#  Aij2 <- A[1:(ind-1), ind]
+#  #truly unreadable garbage that might actually work (all vectorized)
+#  SFSA2 <- ((Paz2)**Aij2)*((1-Paz2)**(1-Aij2))
+#  second_bit<-apply(SFSA2,  MARGIN= 2, FUN= prod)
+# 
+#  first_bit * second_bit
+#   
+# }
+#### 
 
 post_prob_2<-function(P,ind,k=3){
  a <- 1:k
  p1<- c(1,1,1)
  p2<- c(1,1,1)
 
- #first PROD of the before last equation
- #ie we fix i and to the product after i 
- for (j in (ind+1):100){
+ #first product of the before last equation: fix i and do the product after i 
+ for (j in (ind+1):n){
    p1 <- p1*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
  }
- #second PROD of the before last equation
-  #ie we fix i and to the product before i 
+ #second product of the before last equation: fix i and do the product before i 
 for (k in 1:(ind-1)){
   p2 <- p2*(P[z[k],a]**(A[k,ind])) * ((1-P[z[k],a])**(1-A[k,ind]))
  }
-  return( p2*p1) 
+  return(p2*p1) 
 }
 
-post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
-post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) #we are working with very small quantities probabily better to do the log 
+# we can do a single product:
+post_prob_3<-function(P,ind,k=3){
+ a <- 1:k
+ p<- c(1,1,1)
+ for (j in 1:n){
+   if (j!=ind){
+     p <- p*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
+   }
+ }
+  return(p) 
+}
+
+post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
+post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
+post_prob_3(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
+
+#we are working with very small quantities probably better to do the log 
 
 post_prob_2_log<-function(P,ind,k=3){
  a <- 1:k
- p1<- c(0,0,0)
- p2<- c(0,0,0)
+ p<- c(0,0,0)
 
- #first PROD of the before last equation
- #ie we fix i and to the product after i 
- for (j in (ind+1):100){
-   p1 <- p1+ (log(P[a,z[j]])*(A[ind,j])) + (log(1-P[a,z[j]])*(1-A[ind,j]))
+ for (j in 1:n){
+   if (j!=ind)
+      p <- p + (log(P[a,z[j]])*(A[ind,j])) + (log(1-P[a,z[j]])*(1-A[ind,j]))
  }
- #second PROD of the before last equation
-  #ie we fix i and to the product before i 
-for (k in 1:(ind-1)){
-  p2 <- p2 + (log(P[z[k],a]) *(A[k,ind])) + (log(1-P[z[k],a]) *(1-A[k,ind]))
- }
-  return( exp(p2+p1) ) # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
+  return(exp(p)) 
+ # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
 }
-post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)  #we are working with very small quantities probabily better to do the log 
+
+post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
 #from the results it seems that the 1 method is just
+```
+Fix hyperparameters:
+```{r posterior}
+B <- 2000
+alpha = beta = gamma = 1 
+k_possible <- c(3,4)
+k=3
+burn_in=500
 ```
 
 
 ```{r}
 set.seed(3213)
 
-
-for (j in B){
-  O <- O_ab(A,z,k=3)
-  N <- N_ab(z,k=3)
-  shape1 <- O + alpha               
-  shape2 <- N - O + beta
-  P <- matrix(0, k, k)
-  keep <- upper.tri(P, diag = TRUE)
-  P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
-  P[lower.tri(P)] <- t(P)[lower.tri(P)] 
-  for (i in n){
-    P[]
+# STILL A SKETCH
+sampler_SBM=function(A, k, B, alpha, beta, gamma)
+{
+  # initialize z
+  z <- sample(1:k,size=n,replace=T)
+  assignment_mat <- matrix(0, nrow = n, ncol = k)
+  assignment_mat[cbind(1:n, z)] <- 1
+  for (j in B+burn_in)
+    {
+    O <- O(A,z,k)
+    N <- N(z,k)
+    # update P
+    shape1 <- O + alpha               
+    shape2 <- N - O + beta
+    P <- matrix(0, k, k)
+    keep <- upper.tri(P, diag = TRUE)
+    P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
+    P[lower.tri(P)] <- t(P)[lower.tri(P)] 
+    for (i in n){
+      # update z_i
+      assignment_mat[i,]=prior_prob(k,i,gamma)*post_prob_2_log(P,i,k)
+      assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
+      z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+    }
   }
-  P
 }
-P
 ```
 
 
 
-## Algo 2 
+# Algorithm 2: Gibbs sampler for assortative SBM
 
