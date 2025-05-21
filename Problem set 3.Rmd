@@ -35,43 +35,26 @@ z_true
 ```
 generate the adj matrix (ie the connection ) from the "real" labels and the "real" P 
 (probably the code is not the most efficient)
-```{r}
-set.seed(3213)
-#initialize the matrix of all A
-A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
-#sets the diagonal to 0 
-diag(A ) <- 0
-i<-1
-#such loops assigns only the coin toss to the upper matrix excluding the diagonal
-while (i < n ){
-  j<-i+1
-  while (j < n+1){
-    # for pair i-j of obs (it first check which group they belong to i.e z_i_true[j]) 
-    # then it checks the prob to be connected P_true[... , ...] and generates a bernulli
-    A[i,j] <- rbinom(n=1, size=1,
-                     prob = P_true[ z_true[i], z_true[j] ] )
-    j<- j+1
-  }
-  i<- i+1
-}
-#I have to do it this way so it is symmetric
-A[lower.tri(A)] = t(A)[lower.tri(A)]
-```
 
-no need to use a while, actually:
+
+no need to use a while, actually  :
 ```{r}
 set.seed(3213)
 A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
 diag(A) <- 0
-
+#such loops assigns only the coin toss to the upper matrix excluding the diagonal
 for (i in 1:(n-1))
 {
   for (j in (i+1):n)
   {
+       # for pair i-j of obs (it first check which group they belong to i.e z_i_true[j]) 
+    # then it checks the prob to be connected P_true[... ,
     A[i,j]=rbinom(n=1, size=1, prob = P_true[z_true[i], z_true[j] ] )
   }
 }
-A=A+t(A)
+
+A[lower.tri(A)] = t(A)[lower.tri(A)]
+
 ```
 
 
@@ -79,17 +62,24 @@ modo equivalente di fare la stessa cosa
 ```{r}
 set.seed(3213)
 
-#build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
-prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
+#input P_true -> output A 
+createA <- function(P_true){
+    #build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
+  prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
+  
+  #sample only the upper-triangular Bernoulli outcomes
+  A1 <- matrix(0, n, n)                      # initialize, diag already 0
+  keep <- upper.tri(A)                        
+  
+  A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
+  
+  # mirror to lower triangle to make A symmetric
+  A1 <- A1 + t(A1)
+  return(A1)
+}
 
-#sample only the upper-triangular Bernoulli outcomes
-A1 <- matrix(0, n, n)                      # initialize, diag already 0
-keep <- upper.tri(A)                        
+A1<-createA(P_true)
 
-A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
-
-# mirror to lower triangle to make A symmetric
-A1 <- A1 + t(A1)
 ```
 
 
@@ -161,7 +151,7 @@ Fix hyper parameters
 ```{r}
 B <- 2000
 alpha = beta = gamma = 1 
-k <- c(3,4)
+k_possible <- c(3,4)
 ```
 
 we initialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
@@ -185,10 +175,11 @@ draw_z <-function(P,k=3,i){
 draw_z 
 ```
 
-```{r}
+```{r prior function}
 # we have calculate n_a(zi) fixing i, a<=k 
 # here we obtain a vector of 0 and 1, a vector with 1 if the position coincide  
 #  with the value of zi and 0 otherwise
+# funzione helper
 N_a_i <- function( z, k, i){
   n_a_i <- rep(0, k)
   for(a in 1:k) {
@@ -197,9 +188,11 @@ N_a_i <- function( z, k, i){
    return(n_a_i)
 }
 
+
 # we have calculate the sum of the indicator function for i:1->n
 # obtain a vector in postion 1 the numer of zi=1, position 2 the number of zi=2, 
 # position 3 the number of zi=3
+#funzione helper
 N_a <- function(z,k){
   na <- rep(0,k)
   for (i in 1:n){
@@ -213,15 +206,88 @@ N_a <- function(z,k){
 # we obtain the vector of the conditional probability in which in the first postion
 # we have the probability that z(i)=1 given z_(-i)
 # and so on for position 2 and 3
-prior_pred <-function(k=3,i, gamma){
+# input i -> output dist a priori 
+prior_prob <-function(k=3,ind, gamma){
   p_zi <- rep(0,k)
-  p_zi <- ((N_a(z,k)-N_a_i(z,k,i))+ gamma)/(n-1+gamma*k)
+  p_zi <- ((N_a(z,k)-N_a_i(z,k,ind))+ gamma)/(n-1+gamma*k)
   return(p_zi)
 }
 #prior_pred(3,3,gamma)
 ```
 
 
+i tried to apply the before last formula it's easier to compute imho, and i think it's better to compute with logs 
+\begin{align}
+ & \prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{kj} }(1-P_{z_{k}\ a})^{(1-A_{kj})} \text{ no diagonal needed} \\ 
+  & \sum_{j>i}^{} \log(P_{a\ z_{j}} )A_{ij} + (1-A_{ij})\log(1-P_{a\ z_{j}}) +  \\
+ & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{kj}+(1-A_{kj})\log(1-P_{z_{k}\ a})
+\end{align}
+
+```{r posterior}
+# all of these codes ought to be redone with in mind when ind = 99 
+# input the P, and i and the output the prob of A
+P<- matrix(1/3, nrow=3, ncol=3)
+
+# to be deleted it's not right somehow 
+post_prob<-function(P,ind,k=3){
+ a <- 1:k
+
+ Paz<-P[a, z[(ind+1):n]]
+ Aij <- A[i,(ind+1):n]
+ #trully unreadble garbage that might actualy work (all vectorized)
+ SFSA <- ((Paz)**Aij)*((1-Paz)**(1-Aij))
+ first_bit<-apply(SFSA,  MARGIN= 1, FUN= prod)
+ Paz2<-P[z[1:(ind-1)], a ]
+ Aij2 <- A[1:(ind-1), i]
+ #trully unreadble garbage that might actualy work (all vectorized)
+ SFSA2 <- ((Paz2)**Aij2)*((1-Paz2)**(1-Aij2))
+ second_bit<-apply(SFSA2,  MARGIN= 2, FUN= prod)
+
+ first_bit * second_bit
+  
+}
+
+post_prob_2<-function(P,ind,k=3){
+ a <- 1:k
+ p1<- c(1,1,1)
+ p2<- c(1,1,1)
+
+ #first PROD of the before last equation
+ #ie we fix i and to the product after i 
+ for (j in (ind+1):100){
+   p1 <- p1*(P[a,z[j]]**(A[i,j])) * ((1-P[a,z[j]])**(1-A[i,j]))
+ }
+ #second PROD of the before last equation
+  #ie we fix i and to the product before i 
+for (k in 1:(ind-1)){
+  p2 <- p2*(P[z[k],a]**(A[k,i])) * ((1-P[z[k],a])**(1-A[k,i]))
+ }
+  return(p2*p1)
+}
+
+post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
+post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) #we are working with very small quantities probabily better to do the log 
+
+post_prob_2_log<-function(P,ind,k=3){
+ a <- 1:k
+ p1<- c(0,0,0)
+ p2<- c(0,0,0)
+
+ #first PROD of the before last equation
+ #ie we fix i and to the product after i 
+ for (j in (ind+1):100){
+   p1 <- p1+ (log(P[a,z[j]])*(A[ind,j])) + (log(1-P[a,z[j]])*(1-A[ind,j]))
+ }
+ #second PROD of the before last equation
+  #ie we fix i and to the product before i 
+for (k in 1:(ind-1)){
+  p2 <- p2 + (log(P[z[k],a]) *(A[k,ind])) + (log(1-P[z[k],a]) *(1-A[k,ind]))
+ }
+  return( exp(p2+p1) ) # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
+}
+post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) #we are working with very small quantities probabily better to do the log 
+#from the results it seems that the 1 method is just
+```
 
 
 ```{r}
@@ -238,7 +304,7 @@ for (j in B){
   P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
   P[lower.tri(P)] <- t(P)[lower.tri(P)] 
   for (i in n){
-    z[i]
+    P[]
   }
   P
 }
