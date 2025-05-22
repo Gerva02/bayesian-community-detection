@@ -11,6 +11,9 @@ output:
     toc_depth: 3
 ---
 \newpage
+```{r}
+rm(list=ls())
+```
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
