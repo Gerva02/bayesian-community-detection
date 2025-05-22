@@ -22,13 +22,14 @@ library(salso)
 
 
 ## Monte Carlo Study 
+Let us start by considering the connectivity matrix P with k = 3 and the number of nodes n =  100 as suggested from the problem: 
 ```{r}
 P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
 k_true <- 3
 n <- 100
 ```
 
-We create the "real vector" of $z_i$:
+We create the "real vector" of $z_i$ which represents the network made of the 3 communities:
 ```{r}
 z_true = c(rep(1,60), rep(2,20), rep(3,20))
 z_true
@@ -79,10 +80,10 @@ A1<-createA(P_true)
 ```
 
 
-Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
+#Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
+Now the idea is to consider the matrix A we have found above and forget about the knowledge of the true P and z in order to follow the steps of the first algorithm. 
 
-
-We will need to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
+First, We need to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
 We may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
@@ -141,11 +142,7 @@ O(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P
 
 # Algorithm 1: Gibbs sampler for SBM
 
-Fix hyper parameters
-```{r}
-```
-
-We initialize randomly (cold start), idk a smarter way to do it (maybe k-means????)
+We initialize randomly the vector z usiNg the sample function on R as follows:(maybe k-means????)
 
 ```{r}
 set.seed(3213)
@@ -153,7 +150,7 @@ z <- sample(1:3,size=n,replace=T)
 z
 ```
 
-we ought to write a function to sample from that nightmare of a distribution 
+we ought to write a function to sample from that nightmare of a distribution (WHAT IS THIS ABOUT?)
 ```{r}
 draw_z <-function(P,k=3,i){
   #should be a vector kx1 right?
@@ -165,6 +162,10 @@ draw_z <-function(P,k=3,i){
 }
 draw_z 
 ```
+
+Then we need to compute
+$$n_a(z)  = \sum_{i = 1}^n \mathbb I(z_i = a)$$
+using the following command:
 
 ```{r prior function}
 # we have calculated n_a(zi) fixing i, a<=k 
@@ -203,6 +204,11 @@ N_a2=tabulate(z) # quicker
 # and so on for position 2 and 3
 # input i -> output dist a priori
 
+```
+
+and as regards the prior predictive probabilities:
+
+```{r}
 # rename prior predictive?
 prior_prob <-function(k=3,ind,gamma){
   p_zi <- rep(0,k)
@@ -214,7 +220,12 @@ prior_prob <-function(k=3,ind,gamma){
 ```
 
 
+
+
+
 i tried to apply the before last formula it's easier to compute imho, and i think it's better to compute with logs 
+
+Now, let us have a look on formula (5). It may be helpful to re-write this formula passing to the logarithm:
 $$
 \begin{align}
  & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
@@ -222,7 +233,7 @@ $$
  & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{ki}+(1-A_{ki})\log(1-P_{z_{k}\ a})
 \end{align}
 $$
-
+Observing the right hand side of (5), so with the products, we make use of the following code:
 ```{r posterior}
 # all of these codes ought to be redone with in mind when ind = 99 
 # input the P, and i and the output the prob of A
@@ -280,6 +291,9 @@ post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
 post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
 post_prob_3(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
 
+```
+while, using the log as we said above:
+```{r}
 #we are working with very small quantities probably better to do the log 
 
 post_prob_2_log<-function(P,ind,k=3){
@@ -297,6 +311,9 @@ post_prob_2_log<-function(P,ind,k=3){
 post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
 #from the results it seems that the 1 method is just
 ```
+
+
+
 Fix hyperparameters:
 ```{r posterior}
 B <- 2000
