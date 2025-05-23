@@ -136,12 +136,13 @@ N_2 <- function( z, k ){
 O(A,z_true,k=3) # number of connections actually made between groups
 N(z_true,k=3) # maximum number of connection possible 
 N_2(z_true,k=3)
-O(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P 
+O(A,z_true,k=3)/ N_2(z_true,k=3) # this should be similar to matrix P 
 ```
 
 
 
 # Algorithm 1: Gibbs sampler for SBM
+
 
 We initialize randomly the vector $z$ using the sample function on R as follows:(maybe k-means????)
 
@@ -149,6 +150,14 @@ We initialize randomly the vector $z$ using the sample function on R as follows:
 set.seed(3213)
 z <- sample(1:3,size=n,replace=T)
 z
+```
+We now run the algorithm, fixing the hyperparameters as follows.(don't move from here if you don't want to brake other functions) 
+```{r intialization}
+B <- 2000
+alpha = beta = gamma = 1 
+k_possible <- c(3,4)
+k=3
+burn_in=500
 ```
 
 Then we need to compute
@@ -275,7 +284,7 @@ post_prob_3<-function(P,ind,k=3){
   return(p) 
 }
 
-post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
+#post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
 post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
 post_prob_3(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
 
@@ -301,30 +310,24 @@ post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
 ```
 
 
-We now run the algorithm, fixing the hyperparameters as follows. 
-```{r posterior}
-B <- 2000
-alpha = beta = gamma = 1 
-k_possible <- c(3,4)
-k=3
-burn_in=500
-```
+
 
 
 ```{r}
 set.seed(3213)
 
 # STILL A SKETCH
-sampler_SBM=function(A, k, B, alpha, beta, gamma)
-{
+sampler_SBM=function(A, k, B, alpha, beta, gamma){
   # initialize z
-  z <- sample(1:k,size=n,replace=T)
+  z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
+  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
-  assignment_mat[cbind(1:n, z)] <- 1
-  for (j in B+burn_in)
+  assignment_mat[cbind(1:n, z_SBM)] <- 1
+  j<-0
+  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
-    O <- O(A,z,k)
-    N <- N(z,k)
+    O <- O(A,z_SBM,k)
+    N <- N(z_SBM,k)
     # update P
     shape1 <- O + alpha               
     shape2 <- N - O + beta
@@ -332,14 +335,19 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma)
     keep <- upper.tri(P, diag = TRUE)
     P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
-    for (i in n){
+    for (i in (1:n)){
       # update z_i
       assignment_mat[i,]=prior_prob(k,i,gamma)*post_prob_2_log(P,i,k)
       assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
-      z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+      #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+      z_SBM[i] =  sample(x=1:3, size = 1 , prob = c(assignment_mat[i,1],assignment_mat[i,2], assignment_mat[i,3]) ) # we need to check these assignment matrix
+      z_mat[j, ] <- z_SBM
     }
   }
+  return(z_mat)
 }
+S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+MAP_partition <-salso(S[501:2500,])
 ```
 
 
