@@ -11,6 +11,9 @@ output:
     toc_depth: 3
 ---
 \newpage
+```{r}
+rm(list=ls())
+```
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
@@ -22,7 +25,7 @@ library(salso)
 
 
 ## Monte Carlo Study 
-Let us start by considering the connectivity matrix P with k = 3 and the number of nodes n =  100 as suggested from the problem: 
+Let us start by considering the connectivity matrix $P$ with $k = 3$ and the number of nodes $n =  100$ as suggested from the problem: 
 ```{r}
 P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
 k_true <- 3
@@ -66,7 +69,7 @@ createA <- function(P_true){
   
   #sample only the upper-triangular Bernoulli outcomes
   A1 <- matrix(0, n, n)                      # initialize, diag already 0
-  keep <- upper.tri(A)                        
+  keep <- upper.tri(A1)                        
   
   A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
   
@@ -79,11 +82,9 @@ A1<-createA(P_true)
 
 ```
 
+Now the idea is to consider the matrix $A$ we have found above and forget about the knowledge of the true $P$ and $z$ in order to follow the steps of the first algorithm. 
 
-#Ok now that we have A, as I understand we discard any previous knowledge of the true P and z
-Now the idea is to consider the matrix A we have found above and forget about the knowledge of the true P and z in order to follow the steps of the first algorithm. 
-
-First, We need to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
+First, we need to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
 We may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
@@ -135,32 +136,28 @@ N_2 <- function( z, k ){
 O(A,z_true,k=3) # number of connections actually made between groups
 N(z_true,k=3) # maximum number of connection possible 
 N_2(z_true,k=3)
-O(A,z_true,k=3)/ N_ab_2(z_true,k=3) # this should be similar to matrix P 
+O(A,z_true,k=3)/ N_2(z_true,k=3) # this should be similar to matrix P 
 ```
 
 
 
 # Algorithm 1: Gibbs sampler for SBM
 
-We initialize randomly the vector z usiNg the sample function on R as follows:(maybe k-means????)
+
+We initialize randomly the vector $z$ using the sample function on R as follows:(maybe k-means????)
 
 ```{r}
 set.seed(3213)
 z <- sample(1:3,size=n,replace=T)
 z
 ```
-
-we ought to write a function to sample from that nightmare of a distribution (WHAT IS THIS ABOUT?)
-```{r}
-draw_z <-function(P,k=3,i){
-  #should be a vector kx1 right?
-  
-  prio <- tabulate(z[-i],nbis=k)
-  
-  out <- prio* post
-  out
-}
-draw_z 
+We now run the algorithm, fixing the hyperparameters as follows.(don't move from here if you don't want to break other functions) 
+```{r intialization}
+B <- 2000
+alpha = beta = gamma = 1 
+k_possible <- c(3,4)
+k=3
+burn_in=500
 ```
 
 Then we need to compute
@@ -168,25 +165,21 @@ $$n_a(z)  = \sum_{i = 1}^n \mathbb I(z_i = a)$$
 using the following command:
 
 ```{r prior function}
-# we have calculated n_a(zi) fixing i, a<=k 
-# here we obtain a vector of 0 and 1, a vector with 1 if the position coincide  
-# with the value of zi and 0 otherwise
-# funzione helper
+
+# returns one-hot vector: the index of the non-zero component is the block 
+# node i belongs to
 N_a_i <- function( z, k, i){
   n_a_i <- rep(0, k)
   n_a_i[z[i]]=1
-# for(a in 1:k) {
-#     n_a_i[a] = as.numeric(z[i]==a)
-#  }
-   return(n_a_i)
+  return(n_a_i)
 }
-#N_a_i(z,3,2)
+
+N_a_i(z,k,2)
+# returns vector whose only non-null component is the third, since node 2 belongs to block 3
 
 
-# we have calculated the sum of the indicator function for i:1->n
-# obtain a vector in position 1 the number of zi=1, position 2 the number of zi=2, 
-# position 3 the number of zi=3
-#funzione helper
+# returns a k-dimensional vector with number of elements for each block
+
 N_a <- function(z,k){
   na <- rep(0,k)
   for (i in 1:n){
@@ -194,29 +187,30 @@ N_a <- function(z,k){
   }
   return(na)
 }
-#N_a(z,3)
 
-N_a2=tabulate(z) # quicker
+N_a(z,3)
 
-# we calculate the prior probability using the formula (3)
+# quicker alternative:
+N_a2=tabulate(z) 
+
+```
+
+We compute the prior predictive assignment probabilities using formula (3):
+
+```{r}
 # we obtain the vector of the conditional probability in which in the first position
 # we have the probability that z(i)=1 given z_(-i)
 # and so on for position 2 and 3
 # input i -> output dist a priori
 
-```
-
-and as regards the prior predictive probabilities:
-
-```{r}
 # rename prior predictive?
-prior_prob <-function(k=3,ind,gamma){
+prior_prob <-function(k=3,z,ind,gamma){
   p_zi <- rep(0,k)
   p_zi <- ((N_a(z,k)-N_a_i(z,k,ind))+ gamma)/(n-1+gamma*k)
   return(p_zi) 
 }
 
-#prior_prob(3,3,gamma)
+prior_prob(3,z,3,gamma)
 ```
 
 
@@ -287,16 +281,16 @@ post_prob_3<-function(P,ind,k=3){
   return(p) 
 }
 
-post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
-post_prob_2(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
-post_prob_3(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # correct
+#post_prob(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10) # wrong
+post_prob_2(P, ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma) # correct
+post_prob_3(P, ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma) # correct
 
 ```
 while, using the log as we said above:
 ```{r}
 #we are working with very small quantities probably better to do the log 
 
-post_prob_2_log<-function(P,ind,k=3){
+post_prob_2_log<-function(P,z,ind,k=3){
  a <- 1:k
  p<- c(0,0,0)
 
@@ -308,36 +302,25 @@ post_prob_2_log<-function(P,ind,k=3){
  # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
 }
 
-post_prob_2_log(P, ind=10, k=3)*prior_prob(gamma=gamma,ind=10)
+post_prob_2_log(P,z,ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma)
 #from the results it seems that the 1 method is just
 ```
-
-
-
-Fix hyperparameters:
-```{r posterior}
-B <- 2000
-alpha = beta = gamma = 1 
-k_possible <- c(3,4)
-k=3
-burn_in=500
-```
-
 
 ```{r}
 set.seed(3213)
 
 # STILL A SKETCH
-sampler_SBM=function(A, k, B, alpha, beta, gamma)
-{
+sampler_SBM=function(A, k, B, alpha, beta, gamma){
   # initialize z
-  z <- sample(1:k,size=n,replace=T)
+  z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
+  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
-  assignment_mat[cbind(1:n, z)] <- 1
-  for (j in B+burn_in)
+  assignment_mat[cbind(1:n, z_SBM)] <- 1
+  j<-0
+  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
-    O <- O(A,z,k)
-    N <- N(z,k)
+    O <- O(A,z_SBM,k)
+    N <- N(z_SBM,k)
     # update P
     shape1 <- O + alpha               
     shape2 <- N - O + beta
@@ -345,14 +328,20 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma)
     keep <- upper.tri(P, diag = TRUE)
     P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
-    for (i in n){
+    
+    for (i in (1:n)){
       # update z_i
-      assignment_mat[i,]=prior_prob(k,i,gamma)*post_prob_2_log(P,i,k)
+      assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
       assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
-      z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+      #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+      z_SBM[i] =  sample(x=1:3, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
     }
+    z_mat[j, ] <- z_SBM
   }
+  return(z_mat)
 }
+S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
 ```
 
 
