@@ -316,7 +316,6 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
-  j<-0
   P <- matrix(0, k, k)
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
@@ -350,7 +349,7 @@ MAP_partition
 # Algorithm 2: Gibbs sampler for assortative SBM
 
 ```{r}
-library(cascsim)
+library(cascsim) # attenzione questo pacchetto NON FUNZIONA MIN E MAX NON SONO dove tronca la beta ma hanno a che fare con qualcosa della finanza 
 ```
 
 
@@ -366,7 +365,6 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
-  j<-0
   P <- matrix(0, k, k)
   epsilon <- 0.30
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
@@ -377,18 +375,16 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
     shape1 <- O + alpha               
     shape2 <- N - O + beta
     keep <- upper.tri(P, diag = FALSE)
-    #The only thing we ought to keep from this cursed code 
-    #The truncated beta sampling is not to implement form stratch since we have this function
-    P[keep] <- rtbeta(sum(keep), shape1[keep], shape2[keep], min = 0 , max= epsilon)
-    diag(P) <- rtbeta(sum(keep), diag(shape1), diag(shape2), min = epsilon , max= 1)
+    # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è innutile 
+    P[keep] <- rtbeta(sum(keep), shape1[keep], shape2[keep], min = 0 , max= epsilon) 
+
+    diag(P) <- rtbeta(k, diag(shape1), diag(shape2),  epsilon ,  1) + epsilon #questo inspiegabilmente genera sempre 0, e causa errore e dice che non può generare se alcuni eventi hanno probabilità 0 (ovviamente)
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
-    
+    print(P)
     for (i in (1:n)){
       # update z_i
       
       assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
-      # this line is necesserary to run the code bcs some how the ith observation were all NAs
-      assignment_mat[i,]=c(1,0,0) 
       assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
       #print(anyNA(assignment_mat[i, ]) )
       #print(assignment_mat) 
