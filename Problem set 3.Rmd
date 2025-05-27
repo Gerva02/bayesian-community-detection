@@ -316,7 +316,7 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
-  j<-0
+  P <- matrix(0, k, k)
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
     O <- O(A,z_SBM,k)
@@ -324,7 +324,6 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
     # update P
     shape1 <- O + alpha               
     shape2 <- N - O + beta
-    P <- matrix(0, k, k)
     keep <- upper.tri(P, diag = TRUE)
     P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
@@ -342,9 +341,66 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
 }
 S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
 MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
+MAP_partition
 ```
 
 
 
 # Algorithm 2: Gibbs sampler for assortative SBM
+
+```{r}
+library(cascsim) # attenzione questo pacchetto NON FUNZIONA MIN E MAX NON SONO dove tronca la beta ma hanno a che fare con qualcosa della finanza 
+```
+
+
+THIS FUNCTION STILL DOESN'T WORK we ought to implement the update of epsilon 
+
+```{r}
+set.seed(3213)
+## THIS FUNCTION DOESN'T NOT WORK 
+# STILL A SKETCH
+sampler_SBM=function(A, k, B, alpha, beta, gamma){
+  # initialize z
+  z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
+  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
+  assignment_mat <- matrix(0, nrow = n, ncol = k)
+  assignment_mat[cbind(1:n, z_SBM)] <- 1
+  P <- matrix(0, k, k)
+  epsilon <- 0.30
+  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
+    {
+    O <- O(A,z_SBM,k)
+    N <- N(z_SBM,k)
+    # update P
+    shape1 <- O + alpha               
+    shape2 <- N - O + beta
+    keep <- upper.tri(P, diag = FALSE)
+    # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è innutile 
+    P[keep] <- rtbeta(sum(keep), shape1[keep], shape2[keep], min = 0 , max= epsilon) 
+
+    diag(P) <- rtbeta(k, diag(shape1), diag(shape2),  epsilon ,  1) + epsilon #questo inspiegabilmente genera sempre 0, e causa errore e dice che non può generare se alcuni eventi hanno probabilità 0 (ovviamente)
+    P[lower.tri(P)] <- t(P)[lower.tri(P)] 
+    print(P)
+    for (i in (1:n)){
+      # update z_i
+      
+      assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
+      assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
+      #print(anyNA(assignment_mat[i, ]) )
+      #print(assignment_mat) 
+      #some how this matrix is always (1,0,0) or  (0,1,0) or (0,0,1) probabily due to numerical instability of the algo 
+      
+      
+      #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+      z_SBM[i] =  sample(x=1:3, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+    }
+    z_mat[j, ] <- z_SBM
+  }
+  return(z_mat)
+}
+S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
+MAP_partition
+```
+
 
