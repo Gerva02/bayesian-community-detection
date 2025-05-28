@@ -25,8 +25,8 @@ library(truncdist)
 ```
 
 
-## Monte Carlo Study 
-Let us start by considering the connectivity matrix $P$ with $k = 3$ and the number of nodes $n =  100$ as suggested from the problem: 
+## Setup of the problem
+Let us start by considering the connectivity matrix $P$ with $k = 3$ and the number of nodes $n = 100$ as suggested from the problem: 
 ```{r}
 P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
 k_true <- 3
@@ -38,40 +38,19 @@ We create the "real vector" of $z_i$ which represents the network made of the $3
 z_true = c(rep(1,60), rep(2,20), rep(3,20))
 z_true
 ```
+
 We generate the adjacency matrix (i. e. the connections) from the "real" labels and the "real" $P$: 
-
-```{r}
-set.seed(3213)
-A <- matrix(rep(NA, n*n), ncol= n,nrow=n)
-diag(A) <- 0
-# generate elements in the upper triangular part excluding the diagonal
-for (i in 1:(n-1))
-{
-  for (j in (i+1):n)
-  {
-    # for pair i-j of objects (first check which group they belong to, i.e z_true[i],z_true[j]) 
-    # generate bernoulli having the connection probability as parameter
-    A[i,j]=rbinom(n=1, size=1, prob = P_true[z_true[i], z_true[j]])
-  }
-}
-
-A[lower.tri(A)] = t(A)[lower.tri(A)]
-```
-
-
-Equivalently:
 ```{r}
 set.seed(3213)
 
 #input P_true -> output A 
 createA <- function(P_true){
-    #build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
+  #build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
   prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
   
   #sample only the upper-triangular Bernoulli outcomes
   A1 <- matrix(0, n, n)                      # initialize, diag already 0
   keep <- upper.tri(A1)                        
-  
   A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
   
   # mirror to lower triangle to make A symmetric
@@ -80,7 +59,6 @@ createA <- function(P_true){
 }
 
 A1<-createA(P_true)
-
 ```
 
 Now the idea is to consider the matrix $A$ we have found above and forget about the knowledge of the true $P$ and $z$ in order to follow the steps of the first algorithm. 
@@ -89,14 +67,24 @@ First, we implement some functions to compute the quantities $O_{a,b}(z)$ and $n
 We may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
-O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij} \text{ when } i=j \quad A_{ij}=0\\
+O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
  & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
- & = q^{a}Aq^{b} \\
- \underbrace{ Q  }_{ n\times k }  & = [ q^{1}|\dots|q^{k}] \\
+ & = (q^{a})^tAq^{b}
+ \end{align}
+$$ 
+where we have used the fact that if $i=j$ then $A_{ij}=0$.
+
+Defining the matrix $Q$
+$$
+\underbrace{ Q  }_{ n\times k } = [ q^{1}|\dots|q^{k}]
+$$ 
+we have
+$$
+ \begin{align}
 (Q^{T}AQ)_{ab}  & = 
 \sum_{i=1}^{n}\sum_{j=1}^{n}Q_{ia}A_{ij}Q_{jb} \\
  & =\sum_{i=1}^{n}\sum_{j=1}^{n}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b) \\
- & \text{Hence it should be } \\
+ & \text{Hence it holds } \\
 O(z) & = Q^{T}AQ
 \end{align}
 $$
@@ -104,7 +92,7 @@ Let's write a function to compute such quantity.
 In the previous formula, when $a=b$, (i, j) and (j,i) are counted twice, so we ought to divide the diagonal by 2. 
 
 ```{r}
-# k is an argument because we need to also calculate with k=4 (ie the overfitted model) this quantity 
+# k is an argument because we need to also calculate with k=4 (i. e. the overfitted model) this quantity 
 O <- function(A, z, k ){
   #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
@@ -214,12 +202,7 @@ prior_prob(3,z,3,gamma)
 ```
 
 
-
-
-
-i tried to apply the before last formula it's easier to compute imho, and i think it's better to compute with logs 
-
-Now, let us have a look on formula (5). It may be helpful to re-write this formula passing to the logarithm:
+Now, let us have a look at formula (5). It may be helpful to re-write this formula passing to the logarithm:
 $$
 \begin{align}
  & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
