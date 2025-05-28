@@ -58,13 +58,13 @@ createA <- function(P_true){
   return(A1)
 }
 
-A1<-createA(P_true)
+A<-createA(P_true)
 ```
 
 Now the idea is to consider the matrix $A$ we have found above and forget about the knowledge of the true $P$ and $z$ in order to follow the steps of the first algorithm. 
 
 First, we implement some functions to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
-We may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
+Given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
 O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
@@ -88,13 +88,13 @@ $$
 O(z) & = Q^{T}AQ
 \end{align}
 $$
-Let's write a function to compute such quantity.
-In the previous formula, when $a=b$, (i, j) and (j,i) are counted twice, so we ought to divide the diagonal by 2. 
+unless we are considering the diagonal: in the initial formula, when $a=b$, each connection is counted twice (in the couple $(i, j)$ and the couple $(j,i)$), so we ought to divide the diagonal of $O$ computed as above by $2$.
+Let's write a function to compute the matrix $O$. We also compute the matrix $N$, where $N_{ab}$ is the maximum number of edges that can be created between group $a$ and group $b$. 
 
 ```{r}
 # k is an argument because we need to also calculate with k=4 (i. e. the overfitted model) this quantity 
+
 O <- function(A, z, k ){
-  #use the same function as before 
   Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
   for (j in 1:k){
     Q[,j]<-as.numeric(z==j)
