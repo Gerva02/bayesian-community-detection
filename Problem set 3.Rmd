@@ -149,38 +149,19 @@ k=3
 burn_in=500
 ```
 
-Then we need to compute
-$$n_a(z)  = \sum_{i = 1}^n \mathbb I(z_i = a)$$
-using the following command:
+We compute
+$$n_a(z) = \sum_{i = 1}^n \mathbb I(z_i = a)$$
+using the following function:
 
-```{r prior function}
-
-# returns one-hot vector: the index of the non-zero component is the block 
-# node i belongs to
-N_a_i <- function( z, k, i){
-  n_a_i <- rep(0, k)
-  n_a_i[z[i]]=1
-  return(n_a_i)
-}
-
-N_a_i(z,k,2)
-# returns vector whose only non-null component is the third, since node 2 belongs to block 3
-
+```{r}
 
 # returns a k-dimensional vector with number of elements for each block
 N_a <- function(z,k){
-  na <- rep(0,k)
-  for (i in 1:n){
-    na = na + N_a_i(z,k,i)
-  }
-  return(na)
+  n=tabulate(z,nbins=k)
+  return(n)
 }
 
 N_a(z,3)
-
-# quicker alternative:
-N_a2=tabulate(z) 
-
 ```
 
 We compute the prior predictive assignment probabilities using formula (3):
@@ -194,7 +175,7 @@ We compute the prior predictive assignment probabilities using formula (3):
 # rename prior predictive?
 prior_prob <-function(k=3,z,ind,gamma){
   p_zi <- rep(0,k)
-  p_zi <- ((N_a(z,k)-N_a_i(z,k,ind))+ gamma)/(n-1+gamma*k)
+  p_zi <- ((N_a(z,k)-as.integer(seq_len(k) == z[ind]))+ gamma)/(n-1+gamma*k)
   return(p_zi) 
 }
 
