@@ -26,7 +26,6 @@ library(truncdist)
 
 
 ## Setup of the problem
-Pull->Alice_MAr
 Let us start by considering the connectivity matrix $P$ with $k = 3$ and the number of nodes $n = 100$ as suggested from the problem: 
 ```{r}
 P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
@@ -165,7 +164,7 @@ N_a <- function(z,k){
 N_a(z,3)
 ```
 
-We compute the prior predictive assignment probabilities using formula (3):
+We compute the prior predictive assignment probabilities using formula (3) $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$:
 
 ```{r}
 # we obtain the vector of the conditional probability in which in the first position
@@ -182,9 +181,12 @@ prior_prob <-function(k=3,z,ind,gamma){
 
 prior_prob(3,z,3,gamma)
 ```
+1.Mettere la formula (5) e fare vedere che abbiamo dei valori troppo piccoli con il codice R.
+2.Inserire la parte relativa al logaritmo e spiegare perchè lo usiamo e inserire il codice R. 
+3.è necessario inserire entrambe le funzioni prob2 e prob 3 se fanno la stessa cosa?
 
-
-Now, let us have a look at formula (5). It may be helpful to re-write this formula passing to the logarithm:
+Now, let us have a look at formula (5)(scrivere la formula). It may be helpful to re-write this formula passing to the logarithm(questa cosa la possiamo mettere dopo il codice di R):
+non dovremmo aggiunger il perchè decidiamo di farlo con il logaritmo?
 $$
 \begin{align}
  & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
@@ -252,6 +254,7 @@ post_prob_3(P, ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma) # correct
 
 ```
 while, using the log as we said above:
+4. Ha senso fare ritornare l'esponenziale dato che questa è matematica e lo sappiamo che l'inversa del log è una esponenziale e quindi è vero che ti viene la stessa cosa?
 ```{r}
 #we are working with very small quantities probably better to do the log 
 
@@ -335,8 +338,76 @@ hist(samples, breaks = 20, col = "lightgreen")
 samples <- rtrunc(n = 1000, spec = "beta", a = 0.1, b = 0.7, shape1 = 2, shape2 = 5)
 hist(samples, breaks = 20, col = "lightgreen", main = "Beta(2,5) truncated on [0.3, 0.7]")
 ```
-THIS FUNCTION STILL DOESN'T WORK we ought to implement the update of epsilon 
+We create functions to update $\epsilon$ and also p and q that change every time P is updated
+```{r}
+#function to find p and q
+#INPUT: matrix P or P_true (?)
+#OUTPUT: p and q which are maximum on the diagonal and maximum on the lower triangular matrix respectively (as a vector)
+compute_p_q <- function(M) {
+  # p = min of Paa (diagonal elements)
+  p <- min(diag(M))
+  # q = max of Pab for a < b (lower triangular)
+  q <- max(M[lower.tri(M)])
+  parameter <- c(p,q)
+  return(parameter)
+}
+```
 
+INVERSE TRANSFROM SAMPLING:
+Step 1: Si genera una variabile uniforme in (0,1)
+Step 2: Calcola la CDF della distribuzione che vogliamo della variabile espilon
+Step 3: Trova l'inversa rispetto a u e assegna questo valore a epsilon 
+
+```{r}
+#function to find epsilon
+#INPUT: matrix M=P o P_true(?) and k value 
+#OUTPUT: epsilon 
+sample_epsilon <- function(M, k) {
+  p_q<-compute_p_q(M)
+  p<-p_q[1]
+  q<-p_q[2]
+  
+  # Exponent in density
+  exponent <- -k * (k - 1) / 2
+  
+  repeat {
+    # Step 1: Sample y ~ Uniform(0, (1 - ε)^(-k)) indirectly by guessing ε first
+    # To invert the logic, sample y ∈ (0, ∞), then compute lower bound
+    # Sample u ~ Uniform(0,1) for inverse CDF
+    
+    u <- runif(1)
+    
+    # Step 2: compute the lower bound L = max(q, 1 - y^(-1/k))
+    # Sample y ~ Uniform(0, (1 - q)^(-k)) to keep range realistic, because 
+    # q<epsilon<p => epsilon ha valore min in q quindi se vogliamo prendere intervallo più largo
+    # per y, scegliamo epsilon= q
+    y_max <- (1 - q)^(-k)
+    #definizione di y
+    y <- runif(1, 0, y_max)
+    #serve per la funzione indicatrice
+    L <- max(q, 1 - y^(-1 / k))
+    
+    if (L >= p) {
+      next  # try again, invalid range
+    }
+    
+    # Step 3: Sample from f(ε) ∝ ε^exponent on (L, p) using inverse CDF
+    # CDF: F(ε) = (ε^a - L^a) / (p^a - L^a),  a = exponent + 1 ≠ 0
+    a <- exponent + 1
+    FL <- L^a
+    Fp <- p^a
+    F_u <- FL + u * (Fp - FL)
+    epsilon <- F_u^(1 / a)
+    
+    if (epsilon > L && epsilon < p) {
+      return(epsilon)
+    }
+  }
+}
+```
+
+
+THIS FUNCTION STILL DOESN'T WORK we ought to implement the update of epsilon 
 ```{r}
 set.seed(3213)
 ## THIS FUNCTION DOESN'T NOT WORK 
