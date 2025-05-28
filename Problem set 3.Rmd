@@ -26,6 +26,7 @@ library(truncdist)
 
 
 ## Setup of the problem
+Pull->Alice
 Let us start by considering the connectivity matrix $P$ with $k = 3$ and the number of nodes $n = 100$ as suggested from the problem: 
 ```{r}
 P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
