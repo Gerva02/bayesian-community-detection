@@ -322,6 +322,7 @@ MAP_partition
 #library(cascsim) # attenzione questo pacchetto NON FUNZIONA MIN E MAX NON SONO dove tronca la beta ma hanno a che fare con qualcosa della finanza 
 ```
 We will need to generate from a Beta random variable truncated in $(a,b)$, so we define the following function, relying on the inverse CDF method:
+1. Questo codice ci serve a qualcosa o si può togliere?
 ```{r}
 rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
   Fa <- pbeta(a, alpha, beta)
@@ -338,6 +339,24 @@ hist(samples, breaks = 20, col = "lightgreen")
 samples <- rtrunc(n = 1000, spec = "beta", a = 0.1, b = 0.7, shape1 = 2, shape2 = 5)
 hist(samples, breaks = 20, col = "lightgreen", main = "Beta(2,5) truncated on [0.3, 0.7]")
 ```
+Function to find $P|\epsilon, A,z$ as a $beta$
+```{r}
+#m numero di elementi 
+rtrunc_beta_scalar <- function(m, a, b, shape1_vec, shape2_vec) {
+  out <- numeric(m)
+  for (i in 1:m) {
+    repeat {
+      x <- rbeta(1, shape1_vec[i], shape2_vec[i])
+      if (x >= a && x <= b) {
+        out[i] <- x
+        break
+      }
+    }
+  }
+  return(out)
+}
+```
+
 We create functions to update $\epsilon$ and also p and q that change every time P is updated
 ```{r}
 #function to find p and q
@@ -408,36 +427,69 @@ sample_epsilon <- function(M, k) {
 
 
 THIS FUNCTION STILL DOESN'T WORK we ought to implement the update of epsilon 
+Algoritmo 2
 ```{r}
 set.seed(3213)
 ## THIS FUNCTION DOESN'T NOT WORK 
 # STILL A SKETCH
-sampler_SBM=function(A, k, B, alpha, beta, gamma){
+sampler_GIBBS_SBM=function(A, k, B, alpha, beta, gamma){
   # initialize z
   z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k, k)
-  epsilon <- 0.30
+  # initialize epsilon like a uniform 
+  epsilon <- runif(1) 
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
     O <- O(A,z_SBM,k)
     N <- N(z_SBM,k)
     # update P
-    shape1 <- O + alpha               
-    shape2 <- N - O + beta
-    keep <- upper.tri(P, diag = FALSE)
-    # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è innutile 
-    P[keep] <- rtrunc(sum(keep), spec="beta",a=0, b=epsilon, shape1[keep], shape2[keep])
-    #P[keep] <- rtbeta(sum(keep), shape1[keep], shape2[keep], min = 0 , max= epsilon) 
-    diag(P) <- rtrunc(k, spec="beta", a=epsilon, b=1, diag(shape1), diag(shape2)) + epsilon
-   # diag(P) <- rtbeta(k, diag(shape1), diag(shape2),  epsilon ,  1) + epsilon #questo inspiegabilmente genera sempre 0, e causa errore e dice che non può generare se alcuni eventi hanno probabilità 0 (ovviamente)
+    # perchè diciamo che alpha=beta=1?
+    #shape1 <- O + alpha 
+    #shape2 <- N - O + beta
+    #keep <- upper.tri(P, diag = FALSE)
+    # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è inutile
+    #P_ab|epsilon,A,z
+    # Update P (truncated beta)
+    epsilon <- min(max(epsilon, 1e-3), 1 - 1e-3)
+    for (a in 1:k) {
+      for (b in 1:k) {
+        if (a == b) {
+          # Diagonal elements - truncated above epsilon
+          P[a, b] <- rtrunc(1, spec = "beta", a = epsilon, b = 1, 
+                           shape1 = O[a, b] + alpha, 
+                           shape2 = N[a, b] - O[a, b] + beta)
+        } else if (a < b) {
+          # Upper diagonal - truncated below epsilon
+          P[a, b] <- rtrunc(1, spec = "beta", a = 0, b = epsilon, 
+                           shape1 = O[a, b] + alpha, 
+                           shape2 = N[a, b] - O[a, b] + beta)
+          P[b, a] <- P[a, b]  # Symmetric
+        }
+      }
+    }
+    
+  
+    #update out of diagonal
+    #P[keep] <- rtrunc_beta_scalar(m = sum(keep),a = 0, b = epsilon, shape1_vec = 
+     #                               shape1[keep], shape2_vec = shape2[keep])
+
+   # Campiona i valori diagonali
+   # diag(P) <- rtrunc_beta_scalar(k , a = epsilon,b = 1, shape1_vec = diag(shape1), shape2_vec =
+     #                               diag(shape2))
+   # P[keep][i] <- rtrunc(1, spec="beta",a=0, b=epsilon, shape1[keep][i], shape2[keep][i])
+    #update in the diagonal 
+    #diag(P)[i] <- rtrunc(1, spec="beta", a=epsilon, b=1, diag(shape1)[i], diag(shape2)[i])
+
+    
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
     print(P)
+    # update of epsilon
+    epsilon <- sample_epsilon(P,k)
     for (i in (1:n)){
       # update z_i
-      
       assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
       assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
       #print(anyNA(assignment_mat[i, ]) )
@@ -452,9 +504,9 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
   }
   return(z_mat)
 }
-S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
-MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
-MAP_partition
+S<-sampler_GIBBS_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+#MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
+#MAP_partition
 ```
 
 
