@@ -22,6 +22,8 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 library(salso)
 library(truncdist)
+library(mclust)
+library(fossil)
 ```
 
 
@@ -132,8 +134,7 @@ O(A,z_true,k=3)/ N_2(z_true,k=3) # this is similar to matrix P, as expected
 
 # Algorithm 1: Gibbs sampler for SBM
 
-
-We initialize randomly the vector $z$ using the sample function on R as follows:(maybe k-means????)
+We now need to implement several functions to do the updates required in the Gibbs sampler for SBM. We initialize randomly a vector $z$ on which we will try the functions. (using the sample function on R; maybe k-means????)
 
 ```{r}
 set.seed(3213)
@@ -164,13 +165,9 @@ N_a <- function(z,k){
 N_a(z,3)
 ```
 
-We compute the prior predictive assignment probabilities using formula (3) $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$:
+We compute the prior predictive assignment probabilities using formula (3) $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$: the output is a vector containing the values of $p(z_i = a \mid z_{-i})$ for each value of $a$.
 
 ```{r}
-# we obtain the vector of the conditional probability in which in the first position
-# we have the probability that z(i)=1 given z_(-i)
-# and so on for position 2 and 3
-# input i -> output dist a priori
 
 # rename prior predictive?
 prior_prob <-function(k=3,z,ind,gamma){
@@ -181,11 +178,15 @@ prior_prob <-function(k=3,z,ind,gamma){
 
 prior_prob(3,z,3,gamma)
 ```
+We now need to compute (5):
+$$
+\frac{p(A|z_i=a,z_{-i},P)}{P(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}
+$$
 1.Mettere la formula (5) e fare vedere che abbiamo dei valori troppo piccoli con il codice R.
 2.Inserire la parte relativa al logaritmo e spiegare perchè lo usiamo e inserire il codice R. 
 3.è necessario inserire entrambe le funzioni prob2 e prob 3 se fanno la stessa cosa?
 
-Now, let us have a look at formula (5)(scrivere la formula). It may be helpful to re-write this formula passing to the logarithm(questa cosa la possiamo mettere dopo il codice di R):
+It may be helpful to re-write this formula passing to the logarithm(questa cosa la possiamo mettere dopo il codice di R):
 non dovremmo aggiunger il perchè decidiamo di farlo con il logaritmo?
 $$
 \begin{align}
@@ -273,14 +274,14 @@ post_prob_2_log<-function(P,z,ind,k=3){
 post_prob_2_log(P,z,ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma)
 #from the results it seems that the 1 method is just
 ```
-
+We implement in the following function the Gibbs sampler for SBM.
 ```{r}
 set.seed(3213)
 
 
 sampler_SBM=function(A, k, B, alpha, beta, gamma){
   # initialize z
-  z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
+  z_SBM <- sample(1:k,size=n,replace=T) # sample function; maybe kmeans???
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
@@ -301,20 +302,51 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
       assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
       assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
       #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
-      z_SBM[i] =  sample(x=1:3, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+      z_SBM[i] =  sample(x=1:k, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
     }
     z_mat[j, ] <- z_SBM
   }
   return(z_mat)
 }
 S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
-MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
+MAP_partition <-salso(S[501:2500,],maxNClusters=k)
 MAP_partition
-
-# THIS SHOULD BE RUN 100 TIMES, EACH FOR A NEW SET OF CONNECTIONS (STILL TO IMPLEMENT)
 ```
 
+Notice that the MAP partition is computed on the last $2000$ iterations of the Gibbs sampler, after the burn-in period.
+We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+```{r}
+set.seed(3213)
 
+n_it=2 # this should be 100; set a low value to try the code at this stage
+n_communities=rep(0,n_it)
+randindex_vec= rep(0,n_it)
+for (i in 1:n_it)
+{
+  A <- createA(P_true)
+  S <- sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  MAP_partition <-salso(S[501:2500,],maxNClusters=3)
+  print(MAP_partition)
+  MAP_vector <- as.integer(MAP_partition)
+  n_communities[i] <- length(unique(MAP_vector))
+  randindex_vec[i] <- adjustedRandIndex(MAP_vector, z_true) # maybe we should stick to basic rand index?
+}
+
+```
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r}
+hist(n_communities,
+     breaks = seq(min(n_communities)-0.5, max(n_communities)+0.5, 1),
+     main = "Estimated Number of Communities",
+     xlab = "Number of communities",
+     col = "lightblue", xaxt = "n")
+axis(1, at = min(n_communities):max(n_communities)) # RUN hist AND axis TOGETHER
+
+boxplot(randindex_vec,
+        main = "Boxplot of Adjusted Rand Index over 100 runs",
+        ylab = "ARI", col = "lightgreen")
+# at the moment we get different values of rand index with the same partitions: makes no sense
+```
 
 # Algorithm 2: Gibbs sampler for assortative SBM
 
