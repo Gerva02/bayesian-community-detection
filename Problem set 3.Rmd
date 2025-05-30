@@ -67,13 +67,14 @@ Now the idea is to consider the matrix $A$ we have found above and forget about 
 
 First, we implement some functions to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
 Given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
-$$
+
 \begin{align}
 O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
  & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
  & = (q^{a})^tAq^{b}
  \end{align}
-$$ 
+
+
 where we have used the fact that if $i=j$ then $A_{ij}=0$.
 
 Defining the matrix $Q$
@@ -81,15 +82,15 @@ $$
 \underbrace{ Q  }_{ n\times k } = [ q^{1}|\dots|q^{k}]
 $$ 
 we have
-$$
- \begin{align}
+
+\begin{align}
 (Q^{T}AQ)_{ab}  & = 
 \sum_{i=1}^{n}\sum_{j=1}^{n}Q_{ia}A_{ij}Q_{jb} \\
  & =\sum_{i=1}^{n}\sum_{j=1}^{n}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b) \\
  & \text{Hence it holds } \\
 O(z) & = Q^{T}AQ
 \end{align}
-$$
+
 unless we are considering the diagonal: in the initial formula, when $a=b$, each connection is counted twice (in the couple $(i, j)$ and the couple $(j,i)$), so we ought to divide the diagonal of $O$ computed as above by $2$.
 Let's write a function to compute the matrix $O$. We also compute the matrix $N$, where $N_{ab}$ is the maximum number of edges that can be created between group $a$ and group $b$. 
 
@@ -107,17 +108,6 @@ O <- function(A, z, k ){
 }
 
 N <- function( z, k ){
-  #use the same function as before 
-  Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
-  for (j in 1:k){
-    Q[,j]<-as.numeric(z==j)
-  }
-  mat <-t(Q) %*% ((matrix(rep(1,n**2),ncol=n,nrow=n)- diag(ncol=n,nrow=n))) %*% Q
-  diag(mat) <- diag(mat)/2
-  mat
-}
-
-N_2 <- function( z, k ){
   n_a    <- tabulate(z, nbins = k)  
   N      <- outer(n_a, n_a, "*")    
   diag(N) <- choose(n_a,2)
@@ -126,8 +116,7 @@ N_2 <- function( z, k ){
 
 O(A,z_true,k=3) # number of connections actually made between groups
 N(z_true,k=3) # maximum number of possible connections
-N_2(z_true,k=3)
-O(A,z_true,k=3)/ N_2(z_true,k=3) # this is similar to matrix P, as expected
+O(A,z_true,k=3)/ N(z_true,k=3) # this is similar to matrix P, as expected
 ```
 
 
@@ -157,9 +146,9 @@ using the following function:
 ```{r}
 
 # returns a k-dimensional vector with number of elements for each block
-N_a <- function(z,k){
-  n=tabulate(z,nbins=k)
-  return(n)
+N_a <- function(z_in,k){
+  n_out=tabulate(z_in,nbins=k)
+  return(n_out)
 }
 
 N_a(z,3)
@@ -170,9 +159,9 @@ We compute the prior predictive assignment probabilities using formula (3) $p(z_
 ```{r}
 
 # rename prior predictive?
-prior_prob <-function(k=3,z,ind,gamma){
+prior_prob <-function(k=3,z_in,ind,gamma_in){
   p_zi <- rep(0,k)
-  p_zi <- ((N_a(z,k)-as.integer(seq_len(k) == z[ind]))+ gamma)/(n-1+gamma*k)
+  p_zi <- ((N_a(z_in,k)-as.integer(seq_len(k) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k)
   return(p_zi) 
 }
 
@@ -274,7 +263,7 @@ post_prob_2_log<-function(P,z,ind,k=3){
 post_prob_2_log(P,z,ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma)
 #from the results it seems that the 1 method is just
 ```
-We implement in the following function the Gibbs sampler for SBM.
+We implement in the following function the Gibbs sampler for SBM, this function outputs DIRECTLY THE MAP PARTITION (differently before)
 ```{r}
 set.seed(3213)
 
@@ -286,7 +275,7 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
   assignment_mat <- matrix(0, nrow = n, ncol = k)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k, k)
-  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
+  for (j in (1:B)) # I think the burn in is included in the B=2000
     {
     O <- O(A,z_SBM,k)
     N <- N(z_SBM,k)
@@ -306,47 +295,14 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
     }
     z_mat[j, ] <- z_SBM
   }
-  return(z_mat)
+  
+  MAP_partition <-salso(z_mat[burn_in:B,],maxNClusters=k)
+  return(MAP_partition)
 }
 S<-sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
-MAP_partition <-salso(S[501:2500,],maxNClusters=k)
-MAP_partition
+S
 ```
 
-Notice that the MAP partition is computed on the last $2000$ iterations of the Gibbs sampler, after the burn-in period.
-We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
-```{r}
-set.seed(3213)
-
-n_it=2 # this should be 100; set a low value to try the code at this stage
-n_communities=rep(0,n_it)
-randindex_vec= rep(0,n_it)
-for (i in 1:n_it)
-{
-  A <- createA(P_true)
-  S <- sampler_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
-  MAP_partition <-salso(S[501:2500,],maxNClusters=3)
-  print(MAP_partition)
-  MAP_vector <- as.integer(MAP_partition)
-  n_communities[i] <- length(unique(MAP_vector))
-  randindex_vec[i] <- adjustedRandIndex(MAP_vector, z_true) # maybe we should stick to basic rand index?
-}
-
-```
-Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
-```{r}
-hist(n_communities,
-     breaks = seq(min(n_communities)-0.5, max(n_communities)+0.5, 1),
-     main = "Estimated Number of Communities",
-     xlab = "Number of communities",
-     col = "lightblue", xaxt = "n")
-axis(1, at = min(n_communities):max(n_communities)) # RUN hist AND axis TOGETHER
-
-boxplot(randindex_vec,
-        main = "Boxplot of Adjusted Rand Index over 100 runs",
-        ylab = "ARI", col = "lightgreen")
-# at the moment we get different values of rand index with the same partitions: makes no sense
-```
 
 # Algorithm 2: Gibbs sampler for assortative SBM
 
@@ -539,6 +495,125 @@ sampler_GIBBS_SBM=function(A, k, B, alpha, beta, gamma){
 S<-sampler_GIBBS_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
 #MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
 #MAP_partition
+```
+
+
+
+# Montecarlo simulation for algo 1 
+
+
+
+Notice that the MAP partition is computed on the last $1500$ iterations of the Gibbs sampler, after the burn-in period.
+We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+08:40
+```{r Montecarlo Simulation}
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3[1:25, ], 1, function(x) length(unique(x)))
+```
+
+
+```{r}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+rand_df <- data.frame(rand_index = randindex_vec[1:25])
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+
+
+
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r}
+hist(n_communities,
+     breaks = seq(min(n_communities)-0.5, max(n_communities)+0.5, 1),
+     main = "Estimated Number of Communities",
+     xlab = "Number of communities",
+     col = "lightblue", xaxt = "n")
+axis(1, at = min(n_communities):max(n_communities)) # RUN hist AND axis TOGETHER
+
+boxplot(randindex_vec,
+        main = "Boxplot of Adjusted Rand Index over 100 runs",
+        ylab = "ARI", col = "lightgreen")
+# at the moment we get different values of rand index with the same partitions: makes no sense
+```
+
+
+
+#  Montecarlo simulation for algo 2
+
+
+```{r}
+
+for (i in (1:n)){
+  MAP_partition_mat_4 <- matrix(NA, ncol=100, nrow=100)
+  MAP_partition_mat_4[i,]<-sampler_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  row_unique_n <- apply(MAP_partition_mat_4, 1, function(x) length(unique(x)))
+}
+
+```
+
+
+
+### Prova esempio con tutto con log 
+
+```{r}
+
+# rename prior predictive?
+prior_prob <-function(k=3,z_in,ind,gamma_in){
+  p_zi <- rep(0,k)
+  p_zi <- ((N_a(z_in,k)-as.integer(seq_len(k) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k)
+  return(log(p_zi) ) 
+}
+
+
+post_prob_2<-function(P,ind,k=3){
+ a <- 1:k
+ p1<- c(1,1,1)
+ p2<- c(1,1,1)
+
+ #first product of the before last equation: fix i and do the product after i 
+ for (j in (ind+1):n){
+   p1 <- p1*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
+ }
+ #second product of the before last equation: fix i and do the product before i 
+for (k in 1:(ind-1)){
+  p2 <- p2*(P[z[k],a]**(A[k,ind])) * ((1-P[z[k],a])**(1-A[k,ind]))
+ }
+  return(p2*p1) 
+}
+
+
+
+zi_probs_log <- prior_prob(3,z,3,gamma) + post_prob_2(P,ind,k=3)
+max_log <- max(zi_probs_log)
+zi_probs <- exp(zi_probs_log- max_log)
+zi_probs <- zi_probs/sum(zi_probs)
+
+
+
 ```
 
 
