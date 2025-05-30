@@ -162,7 +162,7 @@ We compute the prior predictive assignment probabilities using formula (3) $p(z_
 prior_prob <-function(k=3,z_in,ind,gamma_in){
   p_zi <- rep(0,k)
   p_zi <- ((N_a(z_in,k)-as.integer(seq_len(k) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k)
-  return(p_zi) 
+  return(p_zi ) 
 }
 
 prior_prob(3,z,3,gamma)
@@ -190,25 +190,6 @@ Observing the right hand side of (5), so with the products, we make use of the f
 # input the P, and i and the output the prob of A
 P<- matrix(1/3, nrow=3, ncol=3)
 
-#### to be deleted it's not right somehow 
-# post_prob<-function(P,ind,k=3){
-#  a <- 1:k
-# 
-#  Paz<-P[a, z[(ind+1):n]]
-#  Aij <- A[ind,(ind+1):n]
-#  #truly unreadable garbage that might actually work (all vectorized)
-#  SFSA <- ((Paz)**Aij)*((1-Paz)**(1-Aij))
-#  first_bit<-apply(SFSA,  MARGIN= 1, FUN= prod)
-#  Paz2<-P[z[1:(ind-1)], a ]
-#  Aij2 <- A[1:(ind-1), ind]
-#  #truly unreadable garbage that might actually work (all vectorized)
-#  SFSA2 <- ((Paz2)**Aij2)*((1-Paz2)**(1-Aij2))
-#  second_bit<-apply(SFSA2,  MARGIN= 2, FUN= prod)
-# 
-#  first_bit * second_bit
-#   
-# }
-#### 
 
 post_prob_2<-function(P,ind,k=3){
  a <- 1:k
@@ -256,13 +237,63 @@ post_prob_2_log<-function(P,z,ind,k=3){
    if (j!=ind)
       p <- p + (log(P[a,z[j]])*(A[ind,j])) + (log(1-P[a,z[j]])*(1-A[ind,j]))
  }
-  return(exp(p)) 
+  return(p) 
  # we return the exp just to check we are doing the same thing but imho we should normalize all with logs (since we are working with very small), and then return to the probs 
 }
 
 post_prob_2_log(P,z,ind=10, k=3)*prior_prob(k,z,ind=10,gamma=gamma)
 #from the results it seems that the 1 method is just
 ```
+### Prova esempio con tutto con log 
+
+```{r}
+
+prova <- c( 0.01, 0.02, 0.03 )
+# rename prior predictive?
+prior_prob_log <-function(k=3,z_in,ind,gamma_in){
+  p_zi <- rep(0,k)
+  p_zi <- ((N_a(z_in,k)-as.integer(seq_len(k) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k)
+  return(log(p_zi) ) 
+}
+
+
+post_prob_2<-function(P,ind,k=3){
+ a <- 1:k
+ p1<- c(1,1,1)
+ p2<- c(1,1,1)
+
+ #first product of the before last equation: fix i and do the product after i 
+ for (j in (ind+1):n){
+   p1 <- p1*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
+ }
+ #second product of the before last equation: fix i and do the product before i 
+for (k in 1:(ind-1)){
+  p2 <- p2*(P[z[k],a]**(A[k,ind])) * ((1-P[z[k],a])**(1-A[k,ind]))
+ }
+  return(p2*p1) 
+}
+
+
+
+```
+
+```{r}
+update_zi <- function(k,z_SBM,i,gamma, P ){
+  zi_probs_log <- prior_prob_log(k=3,z_in=z_SBM,ind = i ,gamma) + post_prob_2_log(P, z_SBM,ind = i,k=3)
+  max_log <- max(zi_probs_log)
+  zi_probs <- exp(zi_probs_log- max_log)
+  zi_probs <- zi_probs/sum(zi_probs)
+}
+```
+
+
+
+
+
+
+
+
+
 We implement in the following function the Gibbs sampler for SBM, this function outputs DIRECTLY THE MAP PARTITION (differently before)
 ```{r}
 set.seed(3213)
@@ -288,10 +319,15 @@ sampler_SBM=function(A, k, B, alpha, beta, gamma){
     
     for (i in (1:n)){
       # update z_i
-      assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
-      assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
+      # assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
+      # assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
       #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
+     
+      #update z_i with function 
+      assignment_mat[i,] = update_zi(k,z_SBM,i,gamma, P )
       z_SBM[i] =  sample(x=1:k, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+      
+      
     }
     z_mat[j, ] <- z_SBM
   }
@@ -324,7 +360,7 @@ samples <- rtrunc_beta(1000, 2, 5, a = 0.1, b = 0.7)
 hist(samples, breaks = 20, col = "lightgreen")
 
 # THE PREVIOUS FUNCTION MAY BE DELETED: rtrunc DOES ALL THE WORK
-samples <- rtrunc(n = 1000, spec = "beta", a = 0.1, b = 0.7, shape1 = 2, shape2 = 5)
+samples <- rtrunc(n = 1000, spec = "beta", a = 0.1, b = 0.7, shape1 = 108, shape2 = 674)
 hist(samples, breaks = 20, col = "lightgreen", main = "Beta(2,5) truncated on [0.3, 0.7]")
 ```
 Function to find $P|\epsilon, A,z$ as a $beta$
@@ -428,7 +464,7 @@ sampler_GIBBS_SBM=function(A, k, B, alpha, beta, gamma){
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k, k)
   # initialize epsilon like a uniform 
-  epsilon <- runif(1) 
+  epsilon <- 0.3 
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
     O <- O(A,z_SBM,k)
@@ -441,16 +477,23 @@ sampler_GIBBS_SBM=function(A, k, B, alpha, beta, gamma){
     # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è inutile
     #P_ab|epsilon,A,z
     # Update P (truncated beta)
-    epsilon <- min(max(epsilon, 1e-3), 1 - 1e-3)
+    #epsilon <- min(max(epsilon, 1e-3), 1 - 1e-3)
     for (a in 1:k) {
       for (b in 1:k) {
         if (a == b) {
           # Diagonal elements - truncated above epsilon
-          P[a, b] <- rtrunc(1, spec = "beta", a = epsilon, b = 1, 
+          print(O[a, b] + alpha )
+          print(N[a, b] - O[a, b] + beta)
+          print(epsilon)
+          print(b)
+          P[a,b] <- rtrunc(n = 1, spec = "beta", a = epsilon, b =0.99,
                            shape1 = O[a, b] + alpha, 
                            shape2 = N[a, b] - O[a, b] + beta)
+
         } else if (a < b) {
           # Upper diagonal - truncated below epsilon
+          print(O[a, b] + alpha )
+          print(N[a, b] - O[a, b] + beta)
           P[a, b] <- rtrunc(1, spec = "beta", a = 0, b = epsilon, 
                            shape1 = O[a, b] + alpha, 
                            shape2 = N[a, b] - O[a, b] + beta)
@@ -507,6 +550,7 @@ Notice that the MAP partition is computed on the last $1500$ iterations of the G
 We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 08:40
 ```{r Montecarlo Simulation}
+set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
 randindex_vec= rep(0,n_it)
@@ -515,7 +559,7 @@ for (i in (1:n_it)){
   MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
   randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
 }
-row_unique_n <- apply(MAP_partition_mat_3[1:25, ], 1, function(x) length(unique(x)))
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
 
@@ -530,7 +574,7 @@ ggplot(cluster_df, aes(x = n_clusters)) +
 ```
 
 ```{r}
-rand_df <- data.frame(rand_index = randindex_vec[1:25])
+rand_df <- data.frame(rand_index = randindex_vec)
 
 ggplot(rand_df, aes(x = "", y = rand_index)) +
   geom_boxplot(width = 0.4, outlier.shape = 1) +
@@ -577,43 +621,7 @@ for (i in (1:n)){
 
 
 
-### Prova esempio con tutto con log 
-
-```{r}
-
-# rename prior predictive?
-prior_prob <-function(k=3,z_in,ind,gamma_in){
-  p_zi <- rep(0,k)
-  p_zi <- ((N_a(z_in,k)-as.integer(seq_len(k) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k)
-  return(log(p_zi) ) 
-}
 
 
-post_prob_2<-function(P,ind,k=3){
- a <- 1:k
- p1<- c(1,1,1)
- p2<- c(1,1,1)
-
- #first product of the before last equation: fix i and do the product after i 
- for (j in (ind+1):n){
-   p1 <- p1*(P[a,z[j]]**(A[ind,j])) * ((1-P[a,z[j]])**(1-A[ind,j]))
- }
- #second product of the before last equation: fix i and do the product before i 
-for (k in 1:(ind-1)){
-  p2 <- p2*(P[z[k],a]**(A[k,ind])) * ((1-P[z[k],a])**(1-A[k,ind]))
- }
-  return(p2*p1) 
-}
-
-
-
-zi_probs_log <- prior_prob(3,z,3,gamma) + post_prob_2(P,ind,k=3)
-max_log <- max(zi_probs_log)
-zi_probs <- exp(zi_probs_log- max_log)
-zi_probs <- zi_probs/sum(zi_probs)
-
-
-
-```
 
 
