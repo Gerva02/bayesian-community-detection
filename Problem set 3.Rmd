@@ -5,7 +5,7 @@ author: |
   Simone Maria Gervasoni (1155376)  
   Alice Leto (1166310)  
   Matteo Magliano (?????)
-  Maria Chiara Menicucci (???????)
+  Maria Chiara Menicucci (1165302)
   Marinella Nigro (950475)
 output:
   pdf_document:
@@ -69,7 +69,9 @@ A<-createA(P_true)
 Now the idea is to consider the matrix $A$ we have found above and forget about the knowledge of the true $P$ and $z$ in order to follow the steps of the first algorithm. 
 
 First, we implement some functions to compute the quantities $O_{a,b}(z)$ and $n_{a,b}(z)$.
-Given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
+Considering that the algorithm we will implement will be executed a large number of times (and, in general, the computational burden of the algorithm itself is not negligible), we implement functions in a vectorized form as much as possible, so as to rely on R's optimized functions - such as product of matrices - and reduce the number of loops. For instance, instead of computing $O_{ab}(z)$ entry by entry, we see $O_{ab}$ as an element of a matrix, which can be computed directly as resulting from a product.
+
+Specifically, given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 $$
 \begin{align}
 O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
@@ -141,9 +143,9 @@ O(A,z_true,k=3)/ N(z_true,k=3) # this is similar to matrix P, as expected
 
 
 
-# Helper functions for both algorithm
+# Helper functions for both algorithms
 
-We now need to implement several functions to do the updates required in the Gibbs sampler for SBM. We initialize randomly a vector $z$ on which we will try the functions.
+We now need to implement several functions to do the updates required in the Gibbs sampler for SBM. We initialize randomly a vector $z$ of labels on which we will try the functions.
 
 ```{r}
 set.seed(3213)
@@ -189,7 +191,7 @@ prior_prob(3,z,3,gamma)
 ```
 We now need to compute the likelihood through (5):
 $$
-\frac{p(A|z_i=a,z_{-i},P)}{P(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}
+\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}
 $$
 We implement it through this code: 
 ```{r likelihood}
@@ -201,11 +203,11 @@ likelihood<-function(P_in,ind,k_in,z_in){
  p1<- rep(1,k_in)
  p2<- rep(1,k_in)
 
- #first product of the before last equation: fix i and do the product after i 
+ # first product of the before last equation: fix i and do the product after i 
 for (j in (ind+1):n){
    p1 <- p1*(P_in[a,z_in[j]]**(A[ind,j])) * ((1-P_in[a,z_in[j]])**(1-A[ind,j]))
  }
- #second product of the before last equation: fix i and do the product before i 
+ # second product of the before last equation: fix i and do the product before i 
 for (k_in in 1:(ind-1)){
   p2 <- p2*(P_in[z_in[k_in],a]**(A[k_in,ind])) * ((1-P_in[z_in[k_in],a])**(1-A[k_in,ind]))
  }
@@ -214,7 +216,7 @@ for (k_in in 1:(ind-1)){
 
 likelihood(P_true, 10, 3, z) # P_true is used to try the function
 ```
-As we can see the output of the function are indeed very small so it may be helpful to re-write this formula passing to the logarithm that for the (5) becomes: 
+As we can see the output of the function are indeed very small, so it may be helpful to re-write this formula passing to the logarithm, that for formula (5) becomes: 
 $$
 \begin{align}
  & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
@@ -297,7 +299,7 @@ $$
 update_zi <- function(k_in,z_SBM,index,gamma_in, P_in ){
   # we sum the prior with the likelihood
   zi_probs_log <- prior_prob_log(  index ,k_in, z_SBM ,gamma_in) +
-    log_likelihood(P_in,index, k_in , z_SBM) 
+   log_likelihood(P_in,index, k_in , z_SBM) 
 
   max_log <- max(zi_probs_log)
   zi_probs <- exp(zi_probs_log- max_log)
@@ -311,10 +313,9 @@ update_zi(3, z_true, 100 , gamma , P_true)
 
 # Algorithm 1: Gibbs sampler for SBM
 
-We implement in the following function the Gibbs sampler for SBM, this function outputs DIRECTLY THE MAP PARTITION (differently before)
+We implement in the following function the Gibbs sampler for SBM. This function outputs directly the MAP partition computed on the posterior samples of the vector $z$ (discarding those obtained during the burn-in period).
 ```{r}
 set.seed(4000)
-
 
 sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   # initialize z
@@ -324,7 +325,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
   for (j in (1:B)) # I think the burn in is included in the B=2000
-    {
+  {
     O_mat <- O(A,z_SBM,k_in)
     N_mat <- N(z_SBM,k_in)
     # update P
@@ -334,35 +335,32 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
     P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
     P[lower.tri(P)] <- t(P)[lower.tri(P)] 
     
-    for (i in (1:n)){
+    for (i in (1:n))
+    {
       # update z_i
-      # assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
-      # assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
-      
-      #update z_i with function 
       assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
-      z_SBM[i] =  sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
-      
-      
+      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
     }
     z_mat[j, ] <- z_SBM
   }
-  
+  print(P)
+  print(z_SBM)
   MAP_partition <-salso(z_mat[burn_in:B,],maxNClusters=k_in)
   return(MAP_partition)
 }
-S<-sampler_SBM(A, 3 , B , alpha , beta, gamma)
+```
+We run the algorithm once with $k=3$, to get an idea of what the output might be.
+```{r}
+S<-sampler_SBM(A, 3, B, alpha, beta, gamma)
 S
 ```
-
+All nodes belonging (according to the true labels) to block $2$ and $3$ are assigned to the same block. We will do a Monte Carlo study both on this and the algorithm which we implement next.
 
 # Algorithm 2: Gibbs sampler for assortative SBM
 
-```{r}
-#library(cascsim) # attenzione questo pacchetto NON FUNZIONA MIN E MAX NON SONO dove tronca la beta ma hanno a che fare con qualcosa della finanza 
-```
+We implement some additional functions which will be needed in the Gibbs sampler for assortative SBM. 
+
 We will need to generate from a Beta random variable truncated in $(a,b)$, so we define the following function, relying on the inverse CDF method:
-1. Questo codice ci serve a qualcosa o si può togliere?
 ```{r}
 rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
   Fa <- pbeta(a, alpha, beta)
@@ -371,58 +369,34 @@ rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
   qbeta(u, alpha, beta)
 }
 
-# check that the histogram is similar to the known density
+# check that the histogram is similar to the known density THIS SHALL BE DELETED
 samples <- rtrunc_beta(1000, 2, 5, a = 0.1, b = 0.7)
 hist(samples, breaks = 20, col = "lightgreen")
-
-# THE PREVIOUS FUNCTION MAY BE DELETED: rtrunc DOES ALL THE WORK
-samples <- rtrunc(n = 1000, spec = "beta", a = 0.1, b = 0.7, shape1 = 108, shape2 = 674)
-hist(samples, breaks = 20, col = "lightgreen", main = "Beta(2,5) truncated on [0.3, 0.7]")
-```
-Function to find $P|\epsilon, A,z$ as a $beta$
-```{r}
-#m numero di elementi 
-rtrunc_beta_scalar <- function(m, a, b, shape1_vec, shape2_vec) {
-  out <- numeric(m)
-  for (i in 1:m) {
-    repeat {
-      x <- rbeta(1, shape1_vec[i], shape2_vec[i])
-      if (x >= a && x <= b) {
-        out[i] <- x
-        break
-      }
-    }
-  }
-  return(out)
-}
 ```
 
-We create functions to update $\epsilon$ and also p and q that change every time P is updated
+With respect to the algorithm 1, we need to update differently $\epsilon$ and the matrix $P$. The following code implements the update of $\epsilon$ (which requires to compute the values $p,q$, which depend on $P$). 
 ```{r}
-#function to find p and q
-#INPUT: matrix P or P_true (?)
-#OUTPUT: p and q which are maximum on the diagonal and maximum on the lower triangular matrix respectively (as a vector)
-compute_p_q <- function(M) {
-  # p = min of Paa (diagonal elements)
-  p <- min(diag(M))
-  # q = max of Pab for a < b (lower triangular)
-  q <- max(M[lower.tri(M)])
+# input: matrix P
+# output: p, minimum diagonal element of P, and q, maximum off-diagonal element of P
+compute_p_q <- function(P_in) {
+  p <- min(diag(P_in))
+  q <- max(P_in[lower.tri(P_in)])
   parameter <- c(p,q)
   return(parameter)
 }
+compute_p_q(P_true)
 ```
-
+We sample from the posterior distribution of $\epsilon$ (equation (10)) using the inverse CDF technique. 
 INVERSE TRANSFROM SAMPLING:
 Step 1: Si genera una variabile uniforme in (0,1)
 Step 2: Calcola la CDF della distribuzione che vogliamo della variabile espilon
 Step 3: Trova l'inversa rispetto a u e assegna questo valore a epsilon 
 
 ```{r}
-#function to find epsilon
-#INPUT: matrix M=P o P_true(?) and k value 
-#OUTPUT: epsilon 
-sample_epsilon <- function(M, k) {
-  p_q<-compute_p_q(M)
+# input: matrix P and k value 
+# output: epsilon 
+sample_epsilon <- function(P_in, k) {
+  p_q<-compute_p_q(P_in)
   p<-p_q[1]
   q<-p_q[2]
   
@@ -463,108 +437,81 @@ sample_epsilon <- function(M, k) {
     }
   }
 }
+sample_epsilon(P_true,k)
+```
+We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $z$.
+```{r}
+update_P = function(epsilon,A,z,k_in,alpha,beta) 
+{
+    # compute parameters
+    O <- O(A,z,k_in)
+    N <- N(z,k_in)
+    # update P on the diagonal
+    P_diag <- vapply(1:k_in,function(i){rtrunc_beta(1, diag(O)[i] + alpha, 
+                           diag(N)[i] - diag(O)[i] + beta, a = epsilon, b = 1)},numeric(1))
+    
+    # update P off the diagonal
+    P <- matrix(0, nrow = k_in, ncol = k_in)
+    
+    idx <- which(lower.tri(P), arr.ind = TRUE)
+    n_idx <- nrow(idx)
+    shape1_vec <- O[lower.tri(O)] + alpha
+    shape2_vec <- N[lower.tri(N)] - O[lower.tri(O)] + beta
+    P[lower.tri(P)] <- vapply(1:n_idx, function(i) {rtrunc_beta(1, shape1_vec[i], 
+                           shape2_vec[i], a = 0, b = epsilon)}, numeric(1))
+    # the sampling is performed elementwise as we do not have a vectorized function
+    
+    P[upper.tri(P)] <- t(P)[upper.tri(P)]
+    diag(P) = P_diag
+    return(P)
+}
+P_up <- update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
 ```
 
 
-THIS FUNCTION STILL DOESN'T WORK we ought to implement the update of epsilon 
-Algoritmo 2
+We can now write the code for the second algorithm.
 ```{r}
 set.seed(3213)
-## THIS FUNCTION DOESN'T NOT WORK 
-# STILL A SKETCH
-sampler_GIBBS_SBM=function(A, k, B, alpha, beta, gamma){
+
+sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
   # initialize z
-  z_SBM <- sample(1:k,size=n,replace=T) # POSSIBLY VERY DANGEROUS THIS IS ALREADY THE NAME OF A GLOBAL VARIABLE 
-  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
-  assignment_mat <- matrix(0, nrow = n, ncol = k)
+  z_SBM <- sample(1:k_in,size=n,replace=T)  
+  z_mat <- matrix(0, nrow=B+burn_in, ncol=n) 
+  assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
-  P <- matrix(0, k, k)
-  # initialize epsilon like a uniform 
-  epsilon <- 0.3 
+  P <- matrix(0, k_in, k_in)
+  # initialize epsilon
+  epsilon <- 0.3
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
-    O <- O(A,z_SBM,k)
-    N <- N(z_SBM,k)
-    # update P
-    # perchè diciamo che alpha=beta=1?
-    #shape1 <- O + alpha 
-    #shape2 <- N - O + beta
-    #keep <- upper.tri(P, diag = FALSE)
-    # questi rtbeta non funzionano perchè li prende dalla funzione del pacchetto sopra che è inutile
-    #P_ab|epsilon,A,z
-    # Update P (truncated beta)
-    #epsilon <- min(max(epsilon, 1e-3), 1 - 1e-3)
-    for (a in 1:k) {
-      for (b in 1:k) {
-        if (a == b) {
-          # Diagonal elements - truncated above epsilon
-          print(O[a, b] + alpha )
-          print(N[a, b] - O[a, b] + beta)
-          print(epsilon)
-          print(b)
-          P[a,b] <- rtrunc(n = 1, spec = "beta", a = epsilon, b =0.99,
-                           shape1 = O[a, b] + alpha, 
-                           shape2 = N[a, b] - O[a, b] + beta)
-
-        } else if (a < b) {
-          # Upper diagonal - truncated below epsilon
-          print(O[a, b] + alpha )
-          print(N[a, b] - O[a, b] + beta)
-          P[a, b] <- rtrunc(1, spec = "beta", a = 0, b = epsilon, 
-                           shape1 = O[a, b] + alpha, 
-                           shape2 = N[a, b] - O[a, b] + beta)
-          P[b, a] <- P[a, b]  # Symmetric
-        }
-      }
-    }
-    
-  
-    #update out of diagonal
-    #P[keep] <- rtrunc_beta_scalar(m = sum(keep),a = 0, b = epsilon, shape1_vec = 
-     #                               shape1[keep], shape2_vec = shape2[keep])
-
-   # Campiona i valori diagonali
-   # diag(P) <- rtrunc_beta_scalar(k , a = epsilon,b = 1, shape1_vec = diag(shape1), shape2_vec =
-     #                               diag(shape2))
-   # P[keep][i] <- rtrunc(1, spec="beta",a=0, b=epsilon, shape1[keep][i], shape2[keep][i])
-    #update in the diagonal 
-    #diag(P)[i] <- rtrunc(1, spec="beta", a=epsilon, b=1, diag(shape1)[i], diag(shape2)[i])
-
-    
-    P[lower.tri(P)] <- t(P)[lower.tri(P)] 
-    print(P)
-    # update of epsilon
-    epsilon <- sample_epsilon(P,k)
-    for (i in (1:n)){
+    O <- O(A,z_SBM,k_in)
+    N <- N(z_SBM,k_in)
+    P <- update_P(epsilon,A,z_SBM,k_in,alpha,beta) 
+    epsilon <- sample_epsilon(P,k_in)
+    for (i in (1:n))
+    {
       # update z_i
-      assignment_mat[i,]=prior_prob(k,z_SBM,i,gamma)*post_prob_2_log(P,z_SBM,i,k)
-      assignment_mat[i,]=assignment_mat[i,]/sum(assignment_mat[i,])
-      #print(anyNA(assignment_mat[i, ]) )
-      #print(assignment_mat) 
-      #some how this matrix is always (1,0,0) or  (0,1,0) or (0,0,1) probabily due to numerical instability of the algo 
-      
-      
-      #z[i]=apply(assignment_mat, 1, which.max) # maximum at posteriori?
-      z_SBM[i] =  sample(x=1:3, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+      assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
+      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
     }
     z_mat[j, ] <- z_SBM
   }
-  return(z_mat)
+  
+  MAP_partition <-salso(z_mat[burn_in:B,],maxNClusters=k_in)
+  return(MAP_partition)
 }
-S<-sampler_GIBBS_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
-#MAP_partition <-salso(S[501:2500,],loss="VI",maxNClusters=3)
-#MAP_partition
+  
+S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
 ```
 
 
 
-# Montecarlo simulation for algo 1 
+# Monte Carlo simulation for Gibbs sampler for SBM
 
 
-
-Notice that the MAP partition is computed on the last $1500$ iterations of the Gibbs sampler, after the burn-in period.
 We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
-08:40
+
+We start with $k=3$.
 ```{r Montecarlo Simulation}
 set.seed(1234)
 n_it = 100
@@ -620,9 +567,9 @@ boxplot(randindex_vec,
 # at the moment we get different values of rand index with the same partitions: makes no sense
 ```
 
+The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging (according to the real labels) to the first block are assigned to group $1$, while the other nodes (belonging to the second and third block) tend to be clustered together in a single group. This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels. In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
 
-
-#  Montecarlo simulation for algo 2
+#  Montecarlo simulation for Gibbs sampler for assortative SBM
 
 
 ```{r}
