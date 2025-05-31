@@ -4,7 +4,7 @@ author: |
   
   Simone Maria Gervasoni (1155376)  
   Alice Leto (1166310)  
-  Matteo Magliano (?????)
+  Matteo Magliano (992552)
   Maria Chiara Menicucci (1165302)
   Marinella Nigro (950475)
 output:
@@ -45,7 +45,7 @@ z_true = c(rep(1,60), rep(2,20), rep(3,20))
 z_true
 ```
 
-We generate the adjacency matrix (i. e. the connections) from the "real" labels and the "real" $P$:
+We generate the adjacency matrix $A$ (i. e. the connections) from the "real" labels and the "real" $P$:
 ```{r}
 set.seed(3213)
 
@@ -269,7 +269,7 @@ log(likelihood(P_true, 10, 3, z))
 ```
 
 
-We also make another function for the log of the prior probability
+We also make another function for the log of the prior probability:
 ```{r}
 # input : k, z, index, gamma
 # output: vector of log(prior prob) for each a 
@@ -282,12 +282,12 @@ prior_prob_log(3,3,z,gamma)
 ```
 
 
-We know the posterior probability $p(z_{i}=a|z_{-i},A,P)$ which is calculated by multiplying the prior and likelihood function (up to a constant of proportionality). To get the actual posterior probability we ought to  "normalize" the vector $(p_{1}, p_{2},\dots,p_{k})$. 
+We know the posterior probability $p_a=p(z_{i}=a|z_{-i},A,P)$ which is calculated by multiplying the prior and likelihood function (up to a constant of normalization). To get the actual posterior probability we ought to  normalize the vector $(p_{1}, p_{2},\dots,p_{k})$. 
 To do so (cercare giustificazione teorica migliore) we do 
 $$
 \begin{align}
 \log p_{norm}(z_{i}=a)  & = \log(p(z_{i}=a|z_{-i},A,P))-m \\
-p_{norm}( z_{i}=a )&  =  \frac{\exp(\log p_{norm }(z_{i}=a))}{\sum_{a'=1}^{k}\exp (\log p_{norm }(z_{i}=a'))}
+p_{norm}( z_{i}=a )&  =  \frac{\exp(\log p(z_{i}=a))}{\sum_{a'=1}^{k}\exp (\log p(z_{i}=a'))}
 \end{align}
 $$
 (to read the log-sum-exp trick ???) 
@@ -302,7 +302,7 @@ update_zi <- function(k_in,z_SBM,index,gamma_in, P_in ){
    log_likelihood(P_in,index, k_in , z_SBM) 
 
   max_log <- max(zi_probs_log)
-  zi_probs <- exp(zi_probs_log- max_log)
+  zi_probs <- exp(zi_probs_log- max_log) # to check
   zi_probs <- zi_probs/sum(zi_probs)
   return(zi_probs)
 }
@@ -414,7 +414,7 @@ sample_epsilon <- function(P_in, k) {
     # Sample y ~ Uniform(0, (1 - q)^(-k)) to keep range realistic, because 
     # q<epsilon<p => epsilon ha valore min in q quindi se vogliamo prendere intervallo più largo
     # per y, scegliamo epsilon= q
-    y_max <- (1 - q)^(-k)
+    y_max <- (1 - q)^(-k) # ????
     #definizione di y
     y <- runif(1, 0, y_max)
     #serve per la funzione indicatrice
@@ -465,7 +465,7 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     diag(P) = P_diag
     return(P)
 }
-P_up <- update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
+update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
 ```
 
 
@@ -481,7 +481,9 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
   # initialize epsilon
-  epsilon <- 0.3
+  num = nrow(A)
+  avg_deg = sum(A)/num
+  epsilon=avg_deg/(num-1)
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
     O <- O(A,z_SBM,k_in)
@@ -509,7 +511,7 @@ S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamm
 # Monte Carlo simulation for Gibbs sampler for SBM
 
 
-We run the algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
 ```{r Montecarlo Simulation}
@@ -525,7 +527,7 @@ for (i in (1:n_it)){
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
-
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 ```{r}
 cluster_df <- data.frame(n_clusters = row_unique_n)
 
@@ -540,7 +542,7 @@ ggplot(cluster_df, aes(x = n_clusters)) +
 rand_df <- data.frame(rand_index = randindex_vec)
 
 ggplot(rand_df, aes(x = "", y = rand_index)) +
-  geom_boxplot(width = 0.4, outlier.shape = 1) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
   labs(title = "Rand index across Monte-Carlo runs",
        x = NULL, y = "Rand index") +
   theme_minimal(base_size = 13) +
@@ -548,43 +550,131 @@ ggplot(rand_df, aes(x = "", y = rand_index)) +
         axis.ticks.x = element_blank())
 ```
 
+The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging (according to the real labels) to the first block are assigned to group $1$, while the other nodes (belonging to the second and third block) tend to be clustered together in a single group. This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels. In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
 
+Even though one community is not detected, the adjusted Rand index is quite high: this makes sense, considering the way the Rand index is computed, since the first community, which is the biggest one concerning the number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. Notice that there are no outliers, meaning that the algorithm does not have peaks of accuracy (or cases of very low accuracy), but rather a stable performance across the iterations.
 
-
+We repeat the same simulation with $k=4$. We do not expect significant changes with respect to the results of the previous case.
+```{r Montecarlo Simulation}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
 
 Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 ```{r}
-hist(n_communities,
-     breaks = seq(min(n_communities)-0.5, max(n_communities)+0.5, 1),
-     main = "Estimated Number of Communities",
-     xlab = "Number of communities",
-     col = "lightblue", xaxt = "n")
-axis(1, at = min(n_communities):max(n_communities)) # RUN hist AND axis TOGETHER
+cluster_df <- data.frame(n_clusters = row_unique_n)
 
-boxplot(randindex_vec,
-        main = "Boxplot of Adjusted Rand Index over 100 runs",
-        ylab = "ARI", col = "lightgreen")
-# at the moment we get different values of rand index with the same partitions: makes no sense
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+The histogram shows again that, for the majority of the iterations, the estimated number of communities is two: even in the overfitted case, the fact that we do not require assortativity still implies that blocks that have similar connectivity structures may be grouped together regardless of their true labels and the input number of communities. [comment]
+
+Even though one community is not detected, the adjusted Rand index is quite high: this makes sense, considering the way the Rand index is computed, since the first community, which is the biggest one concerning the number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. [comment]
+
+#  Monte Carlo simulation for Gibbs sampler for assortative SBM
+
+We run the second algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+
+We start with $k=3$.
+```{r Montecarlo Simulation}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
 ```
 
 The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging (according to the real labels) to the first block are assigned to group $1$, while the other nodes (belonging to the second and third block) tend to be clustered together in a single group. This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels. In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
+add comment on randindex
 
-#  Montecarlo simulation for Gibbs sampler for assortative SBM
-
-
-```{r}
-
-for (i in (1:n)){
-  MAP_partition_mat_4 <- matrix(NA, ncol=100, nrow=100)
-  MAP_partition_mat_4[i,]<-sampler_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
-  row_unique_n <- apply(MAP_partition_mat_4, 1, function(x) length(unique(x)))
+We repeat the same simulation with $k=4$.
+```{r Montecarlo Simulation}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
 }
-
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r}
+cluster_df <- data.frame(n_clusters = row_unique_n)
 
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
 
+```{r}
+rand_df <- data.frame(rand_index = randindex_vec)
 
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
 
 
 
