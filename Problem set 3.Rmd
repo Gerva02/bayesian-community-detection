@@ -393,9 +393,9 @@ Step 2: Calcola la CDF della distribuzione che vogliamo della variabile espilon
 Step 3: Trova l'inversa rispetto a u e assegna questo valore a epsilon 
 
 ```{r}
-# input: matrix P and k value 
+# input: matrix P and k value and eps
 # output: epsilon 
-sample_epsilon <- function(P_in, k) {
+sample_epsilon <- function(P_in, k, eps) {
   p_q<-compute_p_q(P_in)
   p<-p_q[1]
   q<-p_q[2]
@@ -411,13 +411,11 @@ sample_epsilon <- function(P_in, k) {
     u <- runif(1)
     
     # Step 2: compute the lower bound L = max(q, 1 - y^(-1/k))
-    # Sample y ~ Uniform(0, (1 - q)^(-k)) to keep range realistic, because 
-    # q<epsilon<p => epsilon ha valore min in q quindi se vogliamo prendere intervallo più largo
-    # per y, scegliamo epsilon= q
-    y_max <- (1 - q)^(-k) # ????
+    # Sample y ~ Uniform(0, (1 - eps)^(-k))
+    y_max <- (1 - eps)^(-k) # ????
     #definizione di y
     y <- runif(1, 0, y_max)
-    #serve per la funzione indicatrice
+    #we define L as the inferior of the intervall of the indicator function(forse qua dobbiamo scrivere bene che facciamo)
     L <- max(q, 1 - y^(-1 / k))
     
     if (L >= p) {
@@ -437,7 +435,7 @@ sample_epsilon <- function(P_in, k) {
     }
   }
 }
-sample_epsilon(P_true,k)
+sample_epsilon(P_true,k,0.3) #prova 
 ```
 We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $z$.
 ```{r}
@@ -489,7 +487,7 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
     O <- O(A,z_SBM,k_in)
     N <- N(z_SBM,k_in)
     P <- update_P(epsilon,A,z_SBM,k_in,alpha,beta) 
-    epsilon <- sample_epsilon(P,k_in)
+    epsilon <- sample_epsilon(P,k_in,epsilon)
     for (i in (1:n))
     {
       # update z_i
