@@ -387,10 +387,7 @@ compute_p_q <- function(P_in) {
 compute_p_q(P_true)
 ```
 We sample from the posterior distribution of $\epsilon$ (equation (10)) using the inverse CDF technique. 
-INVERSE TRANSFROM SAMPLING:
-Step 1: Si genera una variabile uniforme in (0,1)
-Step 2: Calcola la CDF della distribuzione che vogliamo della variabile espilon
-Step 3: Trova l'inversa rispetto a u e assegna questo valore a epsilon 
+Given that $\epsilon | y,P \propto \epsilon^{-k(k-1)/2} \mathbf{1}_{(\max\{q,(1-y)^{-1/k}\},p)}(\epsilon)$, the conditional cumulative distribution function is - defining $L=\max\{q,(1-y)^{-1/k}\}$ and $a = -k(k-1)/2 + 1$ - the function $F(\epsilon)=\frac{\epsilon^a - L^a}{p^a - L^a}$ if $L < \epsilon < p$.
 
 ```{r}
 # input: matrix P and k value and eps
@@ -404,26 +401,20 @@ sample_epsilon <- function(P_in, k, eps) {
   exponent <- -k * (k - 1) / 2
   
   repeat {
-    # Step 1: Sample y ~ Uniform(0, (1 - ε)^(-k)) indirectly by guessing ε first
-    # To invert the logic, sample y ∈ (0, ∞), then compute lower bound
-    # Sample u ~ Uniform(0,1) for inverse CDF
     
-    u <- runif(1)
-    
-    # Step 2: compute the lower bound L = max(q, 1 - y^(-1/k))
-    # Sample y ~ Uniform(0, (1 - eps)^(-k))
-    y_max <- (1 - eps)^(-k) # ????
-    #definizione di y
+    # sample y ~ Uniform(0, (1 - eps)^(-k))
+    y_max <- (1 - eps)^(-k)
     y <- runif(1, 0, y_max)
-    #we define L as the inferior of the intervall of the indicator function(forse qua dobbiamo scrivere bene che facciamo)
+    # compute L
     L <- max(q, 1 - y^(-1 / k))
     
     if (L >= p) {
       next  # try again, invalid range
     }
     
-    # Step 3: Sample from f(ε) ∝ ε^exponent on (L, p) using inverse CDF
-    # CDF: F(ε) = (ε^a - L^a) / (p^a - L^a),  a = exponent + 1 ≠ 0
+    # sample from f(eps) ∝ eps^(a-1) on (L, p) using inverse CDF
+    # CDF: F(eps) = (eps^a - L^a) / (p^a - L^a)
+    u <- runif(1)
     a <- exponent + 1
     FL <- L^a
     Fp <- p^a
