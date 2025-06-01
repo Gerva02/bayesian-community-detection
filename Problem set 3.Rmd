@@ -320,11 +320,11 @@ set.seed(4000)
 sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   # initialize z
   z_SBM <- sample(1:k_in,size=n,replace=T) # sample function; maybe kmeans???
-  z_mat <- matrix(0, nrow=B , ncol=n ) 
+  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
-  for (j in (1:B)) # I think the burn in is included in the B=2000
+  for (j in (1:B+burn_in)) # I think the burn in is included in the B=2000
   {
     O_mat <- O(A,z_SBM,k_in)
     N_mat <- N(z_SBM,k_in)
@@ -343,9 +343,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
     }
     z_mat[j, ] <- z_SBM
   }
-  print(P)
-  print(z_SBM)
-  MAP_partition <-salso(z_mat[burn_in:B,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
   return(MAP_partition)
 }
 ```
@@ -442,19 +440,19 @@ We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
 {
     # compute parameters
-    O <- O(A,z,k_in)
-    N <- N(z,k_in)
+    O_mat <- O(A,z,k_in)
+    N_mat <- N(z,k_in)
     # update P on the diagonal
-    P_diag <- vapply(1:k_in,function(i){rtrunc_beta(1, diag(O)[i] + alpha, 
-                           diag(N)[i] - diag(O)[i] + beta, a = epsilon, b = 1)},numeric(1))
+    P_diag <- vapply(1:k_in,function(i){rtrunc_beta(1, diag(O_mat)[i] + alpha, 
+                           diag(N_mat)[i] - diag(O_mat)[i] + beta, a = epsilon, b = 1)},numeric(1))
     
     # update P off the diagonal
     P <- matrix(0, nrow = k_in, ncol = k_in)
     
     idx <- which(lower.tri(P), arr.ind = TRUE)
     n_idx <- nrow(idx)
-    shape1_vec <- O[lower.tri(O)] + alpha
-    shape2_vec <- N[lower.tri(N)] - O[lower.tri(O)] + beta
+    shape1_vec <- O_mat[lower.tri(O_mat)] + alpha
+    shape2_vec <- N_mat[lower.tri(N_mat)] - O_mat[lower.tri(O_mat)] + beta
     P[lower.tri(P)] <- vapply(1:n_idx, function(i) {rtrunc_beta(1, shape1_vec[i], 
                            shape2_vec[i], a = 0, b = epsilon)}, numeric(1))
     # the sampling is performed elementwise as we do not have a vectorized function
@@ -484,8 +482,6 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
   epsilon=avg_deg/(num-1)
   for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
     {
-    O <- O(A,z_SBM,k_in)
-    N <- N(z_SBM,k_in)
     P <- update_P(epsilon,A,z_SBM,k_in,alpha,beta) 
     epsilon <- sample_epsilon(P,k_in,epsilon)
     for (i in (1:n))
@@ -497,7 +493,7 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
     z_mat[j, ] <- z_SBM
   }
   
-  MAP_partition <-salso(z_mat[burn_in:B,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
   return(MAP_partition)
 }
   
