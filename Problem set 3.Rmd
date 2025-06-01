@@ -495,8 +495,6 @@ P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O{aa}(z) + 1, N_
 P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O{ab}(z) + 1, N_{ab}(z) - O_{ab}(z) + 1\right), \quad 1 \leq a < b \leq k.
 \end{align}
 $$
-
-We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $z$.
 ```{r}
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
 {
