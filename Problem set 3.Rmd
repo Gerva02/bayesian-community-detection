@@ -354,7 +354,7 @@ S
 ```
 All nodes belonging (according to the true labels) to block $2$ and $3$ are assigned to the same block. We will do a Monte Carlo study both on this and the algorithm which we implement next.
 
-# Algorithm 2: Gibbs sampler for assortative SBM
+# Additional functions for Algorithm 2
 
 We implement some additional functions which will be needed in the Gibbs sampler for assortative SBM. 
 
@@ -384,11 +384,23 @@ compute_p_q <- function(P_in) {
 }
 compute_p_q(P_true)
 ```
-We sample from the posterior distribution of $\epsilon$ (equation (10)) using the inverse CDF technique. 
-Given that $\epsilon | y,P \propto \epsilon^{-k(k-1)/2} \mathbf{1}_{(\max\{q,(1-y)^{-1/k}\},p)}(\epsilon)$, the conditional cumulative distribution function is - defining $L=\max\{q,(1-y)^{-1/k}\}$ and $a = -k(k-1)/2 + 1$ - the function $F(\epsilon)=\frac{\epsilon^a - L^a}{p^a - L^a}$ if $L < \epsilon < p$.
+We want to sample from the posterior distribution of $\epsilon$ usign the equation (10) that gives the full conditional of $\epsilon$:
+$$\epsilon \mid P, A, z \propto \epsilon^{-k(k-1)/2}(1 - \epsilon)^{-k} \cdot \mathbb{1}_{\{q < \epsilon < p\}}$$
+where: $p = \min_a P_{aa}$ and $q = \max_{a < b} P_{ab}$.
+We want to use the **Inverse Transorming Sampling method** which proceeds as follows:
+1.⁠ ⁠Generate $u \sim \mathcal{U}(0,1)$.
+2.⁠ ⁠Compute the CDF of the target distribution for $\epsilon$ on the interval $(L, p)$, where: 
+$L = \max\left(q, 1 - y^{-1/k}\right)$
+$y \sim \mathcal{U}(0, (1 - \epsilon)^{-k})$ using the previous $\epsilon$.
+3.⁠ ⁠Invert the CDF to find $\epsilon$ such that:
+$$F(\epsilon) = \frac{\epsilon^a - L^a}{p^a - L^a} = u, \quad \text{with } a = -\frac{k(k-1)}{2} + 1$$
+then solve for $\epsilon = \left( L^a + u(p^a - L^a) \right)^{1/a}$.
+
+Note: we also sample $y$ conditionally on the previous value of $\epsilon$, and use this to define a range for the current $\epsilon$. This choice ensures proper conditioning during the Gibbs sampling update.
+
 
 ```{r}
-# input: matrix P and k value and eps
+# input: matrix P, k value and eps
 # output: epsilon 
 sample_epsilon <- function(P_in, k, eps) {
   p_q<-compute_p_q(P_in)
@@ -399,8 +411,10 @@ sample_epsilon <- function(P_in, k, eps) {
   exponent <- -k * (k - 1) / 2
   
   repeat {
+    # Step 1:
+    u <- runif(1)
     
-    # sample y ~ Uniform(0, (1 - eps)^(-k))
+    # Step 2:
     y_max <- (1 - eps)^(-k)
     y <- runif(1, 0, y_max)
     # compute L
@@ -409,14 +423,12 @@ sample_epsilon <- function(P_in, k, eps) {
     if (L >= p) {
       next  # try again, invalid range
     }
-    
-    # sample from f(eps) ∝ eps^(a-1) on (L, p) using inverse CDF
-    # CDF: F(eps) = (eps^a - L^a) / (p^a - L^a)
-    u <- runif(1)
+  
     a <- exponent + 1
     FL <- L^a
     Fp <- p^a
     F_u <- FL + u * (Fp - FL)
+    # Step 3: 
     epsilon <- F_u^(1 / a)
     
     if (epsilon > L && epsilon < p) {
@@ -424,8 +436,66 @@ sample_epsilon <- function(P_in, k, eps) {
     }
   }
 }
-sample_epsilon(P_true,k,0.3) #prova 
+sample_epsilon(P_true,k,0.3) 
 ```
+
+We check that the sampler is correct by comparing the histogram of sampled values of $\epsilon$ with the theoretical density defined in equation (10). 
+
+```{r}
+# Generate 10,000 samples of epsilon using the sample_epsilon function
+# starting from an initial epsilon value
+set.seed(123)
+
+#num = nrow(A)
+#avg_deg = sum(A)/num
+#eps_init=avg_deg/(num-1)
+eps_init=0.3
+eps_vec <- numeric(10000)
+for (i in 1:10000) {
+   epsilon <- sample_epsilon(P_true, k, eps_init)
+   eps_vec[i] <- epsilon
+}
+
+# Define parameters from P_true
+k <- 3
+p <- min(diag(P_true))
+q <- max(P_true[lower.tri(P_true)])
+
+# define the theoretical (unnormalized) density from equation (10)
+true_density <- function(eps, k) {
+  eps^(-k*(k-1)/2) * (1 - eps)^(-k)
+}
+
+# evaluate the density over a grid of values between q and p
+eps_vals <- seq(q + 1e-6, p - 1e-6, length.out = 1000)
+dens_vals <- true_density(eps_vals, k)
+
+# normalize the density to make it a proper PDF
+Z <- integrate(true_density, lower = q + 1e-6, upper = p - 1e-6, k = k)$value
+dens_vals <- dens_vals / Z
+
+# plot histogram of sampled epsilons with overlay of the theoretical density
+hist(eps_vec, breaks = 40, probability = TRUE,
+     col = rgb(0, 0, 1, 0.3), border = "white",
+     main = expression(paste("Istogramma di ", epsilon, " + densità teorica")),
+     xlab = expression(epsilon), xlim = c(q, p))
+
+lines(eps_vals, dens_vals, col = "red", lwd = 2)
+
+legend("topright",
+       legend = c("Densità teorica", "Istogramma campioni"),
+       col = c("red", rgb(0,0,1,0.3)), lwd = c(2, NA), fill = c(NA, rgb(0,0,1,0.3)))
+```
+
+
+We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $z$, according to equation (9):
+$$
+\begin{align}
+P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O{aa}(z) + 1, N_{aa}(z) - O_{aa}(z) + 1\right), \quad 1 \leq a \leq k, \\
+P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O{ab}(z) + 1, N_{ab}(z) - O_{ab}(z) + 1\right), \quad 1 \leq a < b \leq k.
+\end{align}
+$$
+
 We now implement the function to update $P$ conditional on $\epsilon$, $A$ and $z$.
 ```{r}
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
@@ -455,6 +525,7 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
 update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
 ```
 
+# Algorithm 2: Gibbs sampler for assortative SBM
 
 We can now write the code for the second algorithm.
 ```{r}
