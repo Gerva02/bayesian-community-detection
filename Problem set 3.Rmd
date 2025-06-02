@@ -311,7 +311,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
-  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
+  for (j in (1:(B+burn_in)))
   {
     O_mat <- O(A,z_SBM,k_in)
     N_mat <- N(z_SBM,k_in)
@@ -488,7 +488,6 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     shape2_vec <- N_mat[lower.tri(N_mat)] - O_mat[lower.tri(O_mat)] + beta
     P[lower.tri(P)] <- rtrunc_beta(n_idx, shape1_vec, 
                            shape2_vec, a = 0, b = epsilon)
-    # the sampling is performed elementwise as we do not have a vectorized function
     
     P[upper.tri(P)] <- t(P)[upper.tri(P)]
     diag(P) = P_diag
