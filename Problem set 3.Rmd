@@ -18,7 +18,7 @@ rm(list=ls())
 ```
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE)
 ```
 
 
@@ -324,7 +324,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
-  for (j in (1:B+burn_in)) # I think the burn in is included in the B=2000
+  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
   {
     O_mat <- O(A,z_SBM,k_in)
     N_mat <- N(z_SBM,k_in)
@@ -343,7 +343,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
     }
     z_mat[j, ] <- z_SBM
   }
-  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
   return(MAP_partition)
 }
 ```
@@ -502,7 +502,7 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     O_mat <- O(A,z,k_in)
     N_mat <- N(z,k_in)
     # update P on the diagonal
-    P_diag <- rtrunc_beta(k, diag(O_mat)+ alpha, 
+    P_diag <- rtrunc_beta(k_in, diag(O_mat)+ alpha, 
                            diag(N_mat) - diag(O_mat) + beta, a = epsilon, b = 1)
     # update P off the diagonal
     P <- matrix(0, nrow = k_in, ncol = k_in)
@@ -552,7 +552,7 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
     z_mat[j, ] <- z_SBM
   }
   
-  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
   return(MAP_partition)
 }
   
