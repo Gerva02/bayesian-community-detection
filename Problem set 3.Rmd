@@ -502,9 +502,8 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     O_mat <- O(A,z,k_in)
     N_mat <- N(z,k_in)
     # update P on the diagonal
-    P_diag <- vapply(1:k_in,function(i){rtrunc_beta(1, diag(O_mat)[i] + alpha, 
-                           diag(N_mat)[i] - diag(O_mat)[i] + beta, a = epsilon, b = 1)},numeric(1))
-    
+    P_diag <- rtrunc_beta(k, diag(O_mat)+ alpha, 
+                           diag(N_mat) - diag(O_mat) + beta, a = epsilon, b = 1)
     # update P off the diagonal
     P <- matrix(0, nrow = k_in, ncol = k_in)
     
@@ -512,15 +511,15 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     n_idx <- nrow(idx)
     shape1_vec <- O_mat[lower.tri(O_mat)] + alpha
     shape2_vec <- N_mat[lower.tri(N_mat)] - O_mat[lower.tri(O_mat)] + beta
-    P[lower.tri(P)] <- vapply(1:n_idx, function(i) {rtrunc_beta(1, shape1_vec[i], 
-                           shape2_vec[i], a = 0, b = epsilon)}, numeric(1))
+    P[lower.tri(P)] <- rtrunc_beta(n_idx, shape1_vec, 
+                           shape2_vec, a = 0, b = epsilon)
     # the sampling is performed elementwise as we do not have a vectorized function
     
     P[upper.tri(P)] <- t(P)[upper.tri(P)]
     diag(P) = P_diag
     return(P)
 }
-update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
+update_P(epsilon = 0.2, A = A, z = z, k = 3, alpha = alpha, beta = beta)
 ```
 
 # Algorithm 2: Gibbs sampler for assortative SBM
