@@ -567,7 +567,7 @@ S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamm
 We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation one k equal three}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -608,7 +608,7 @@ The histogram shows that, for the majority of the iterations, the estimated numb
 Even though one community is not detected, the adjusted Rand index is quite high: this makes sense, considering the way the Rand index is computed, since the first community, which is the biggest one concerning the number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. Notice that there are no outliers, meaning that the algorithm does not have peaks of accuracy (or cases of very low accuracy), but rather a stable performance across the iterations.
 
 We repeat the same simulation with $k=4$. We do not expect significant changes with respect to the results of the previous case.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation one k equal four}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -653,7 +653,7 @@ Even though one community is not detected, the adjusted Rand index is quite high
 We run the second algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation two k equal three}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -693,7 +693,7 @@ The histogram shows that, for the majority of the iterations, the estimated numb
 add comment on randindex
 
 We repeat the same simulation with $k=4$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation  two k equal four}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
