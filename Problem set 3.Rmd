@@ -18,7 +18,7 @@ rm(list=ls())
 ```
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE)
 ```
 
 ```{r,include=FALSE}
@@ -311,7 +311,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
   P <- matrix(0, k_in, k_in)
-  for (j in (1:B+burn_in))
+  for (j in (1:(B+burn_in))) # I think the burn in is included in the B=2000
   {
     O_mat <- O(A,z_SBM,k_in)
     N_mat <- N(z_SBM,k_in)
@@ -330,7 +330,7 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
     }
     z_mat[j, ] <- z_SBM
   }
-  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
   return(MAP_partition)
 }
 ```
@@ -477,9 +477,8 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     O_mat <- O(A,z,k_in)
     N_mat <- N(z,k_in)
     # update P on the diagonal
-    P_diag <- vapply(1:k_in,function(i){rtrunc_beta(1, diag(O_mat)[i] + alpha, 
-                           diag(N_mat)[i] - diag(O_mat)[i] + beta, a = epsilon, b = 1)},numeric(1))
-    
+    P_diag <- rtrunc_beta(k_in, diag(O_mat)+ alpha, 
+                           diag(N_mat) - diag(O_mat) + beta, a = epsilon, b = 1)
     # update P off the diagonal
     P <- matrix(0, nrow = k_in, ncol = k_in)
     
@@ -487,15 +486,15 @@ update_P = function(epsilon,A,z,k_in,alpha,beta)
     n_idx <- nrow(idx)
     shape1_vec <- O_mat[lower.tri(O_mat)] + alpha
     shape2_vec <- N_mat[lower.tri(N_mat)] - O_mat[lower.tri(O_mat)] + beta
-    P[lower.tri(P)] <- vapply(1:n_idx, function(i) {rtrunc_beta(1, shape1_vec[i], 
-                           shape2_vec[i], a = 0, b = epsilon)}, numeric(1))
+    P[lower.tri(P)] <- rtrunc_beta(n_idx, shape1_vec, 
+                           shape2_vec, a = 0, b = epsilon)
     # the sampling is performed elementwise as we do not have a vectorized function
     
     P[upper.tri(P)] <- t(P)[upper.tri(P)]
     diag(P) = P_diag
     return(P)
 }
-update_P(epsilon = 0.3, A = A, z = z, k = 3, alpha = alpha, beta = beta)
+update_P(epsilon = 0.2, A = A, z = z, k = 3, alpha = alpha, beta = beta)
 ```
 
 # Algorithm 2: Gibbs sampler for assortative SBM
@@ -528,7 +527,7 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
     z_mat[j, ] <- z_SBM
   }
   
-  MAP_partition <-salso(z_mat[burn_in:B+burn_in,],maxNClusters=k_in)
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
   return(MAP_partition)
 }
   
@@ -543,7 +542,7 @@ S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamm
 We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation one k equal three}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -584,7 +583,7 @@ The histogram shows that, for the majority of the iterations, the estimated numb
 Even though one community is not detected, the adjusted Rand index is quite high: considering the way the Rand index is computed, this result makes sense, since the first community, which has the largest number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. Notice that there are no outliers, meaning that the algorithm does not have peaks of accuracy (or cases of very low accuracy), but rather a stable performance across the iterations.
 
 We repeat the same simulation with $k=4$. We do not expect significant changes with respect to the results of the previous case.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation one k equal four}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -629,7 +628,7 @@ The adjusted Rand index is still quite high, even though this time there are som
 We run the second algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation two k equal three}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
@@ -671,7 +670,7 @@ We conclude that assortativity in the SBM has some effect in allowing the sample
 
 
 We repeat the same simulation with $k=4$.
-```{r Montecarlo Simulation}
+```{r Montecarlo Simulation  two k equal four}
 set.seed(1234)
 n_it = 100
 MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
