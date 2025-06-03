@@ -1,12 +1,11 @@
 ---
 title: "Problem Set 3: Bayesian community detection"
-author: |
-  
-  Simone Maria Gervasoni (1155376)  
-  Alice Leto (1166310)
-  Matteo Magliano (992552)
-  Maria Chiara Menicucci (1165302)
-  Marinella Nigro (950475)
+author:
+  - Simone Maria Gervasoni (1155376)
+  - Alice Leto (1166310)
+  - Matteo Magliano (992552)
+  - Maria Chiara Menicucci (1165302)
+  - Marinella Nigro (950475)
 output:
   pdf_document:
     toc: true
@@ -31,7 +30,7 @@ library(fossil)
 
 
 # Problem setup
-We consider a network made of $3$ communities: a central community with $60$ nodes and two peripheric communities with $20$ nodes each, so that the number of nodes is $n=100$. Thus the vector of real labels is $$z = (\underbrace{1, \dots, 1}_{60\text{ times}},\ 
+We consider a network made of $3$ communities: a central community with $60$ nodes and two peripheral communities with $20$ nodes each, so that the number of nodes is $n=100$. Thus the vector of real labels is $$z = (\underbrace{1, \dots, 1}_{60\text{ times}},\ 
      \underbrace{2, \dots, 2}_{20\text{ times}},\ 
      \underbrace{3, \dots, 3}_{20\text{ times}})$$
 The connectivity matrix $P$ of the network is known and is given by 
@@ -51,7 +50,7 @@ z_true
 ```
 In reality, we do not have $P$: we only observe the connections in the graph, i. e. its adjacency matrix $A$, which is indeed an input in our algorithms, while the true labels $z$ and the true connectivity matrix $P$ are to be retrieved. We shall then generate some synthetic observations of $A$ using the true labels $z$ and the true connectivity matrix $P$ and then forget about $z,P$, in order to investigate the performance of assortative SBM versus classical SBM.
 
-Each element $a_{ij}$ of the adjacency matrix $A$ is sampled from a Bernoulli random variable with parameter $P_{z_i z_j}$. We implement a function `createA` that generates $A$ from the true labels $z$ and the true connectivity matrix $P$. The function samples only the upper-triangular part of the matrix, since the graph is undirected, and then mirrors it to obtain a symmetric adjacency matrix.
+To this end we implement a function <b><code>createA</code></b> that generates the adjacency matrix $A$ from the true labels $z$ and the true connectivity matrix $P$, where each element $a_{ij}$ of $A$ is sampled from a Bernoulli random variable with parameter $P_{z_i z_j}$.
 ```{r,include=FALSE}
 set.seed(3213)
 
@@ -61,7 +60,7 @@ createA <- function(P_true){
   #all the work)
   prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
   
-  #sample only the upper-triangular Bernoulli outcomes
+  #sample only the upper-triangular Bernoulli outcomes, since graph is undirected
   A1 <- matrix(0, n, n)                      # initialize, diag already 0
   keep <- upper.tri(A1)                        
   A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
@@ -80,8 +79,8 @@ Considering that the algorithm we will implement will be executed a large number
 
 Specifically, given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 \begin{align}
-O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
- & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
+O_{ab}(z) & =  \sum_{i\neq j}^{}1(z_{i}= a , z_{j}=b)A_{ij}\\
+ & = \sum_{i=1}^n \sum_{j=1}^n 1\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } 1\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
  & = (q^{a})^tAq^{b}
 \end{align}
 
@@ -97,10 +96,10 @@ where $q^{i}$ is a column vector as defined above, we have:
 \begin{align}
 (Q^{T}AQ)_{ab}  & = 
 \sum_{i=1}^{n}\sum_{j=1}^{n}Q_{ia}A_{ij}Q_{jb} \\
- & =\sum_{i=1}^{n}\sum_{j=1}^{n}\mathbb{1}(z_{i}=a)A_{ij}\mathbb{1}(z_{j}=b)
+ & =\sum_{i=1}^{n}\sum_{j=1}^{n}1(z_{i}=a)A_{ij}1(z_{j}=b)
 \end{align}
-so that $$O(z) = Q^{T}AQ$$
-unless we are considering the diagonal: in the initial formula, when $a=b$, each connection is counted twice (in the couple $(i, j)$ and the couple $(j,i)$), so we ought to divide the diagonal of $O$ computed as above by $2$.
+so that: $$O(z) = Q^{T}AQ.$$
+When we are considering the diagonal, in the initial formula, i.e. $a=b$, each connection is counted twice (in the couple $(i, j)$ and the couple $(j,i)$), so we ought to divide the diagonal of $O$ computed as above by $2$.
 We implement a function `O` that, given an adjacency matrix $A$, labels $z$ and the number of communities $k$, computes the matrix $O = Q^{T}AQ$ and a function `N` that computes the maximum number of edges that can be created between groups $a$ and $b$, given the labels $z$ and $k$.
 
 
@@ -145,7 +144,7 @@ O(A,z_true,k=3)/ N(z_true,k=3) # this is similar to matrix P, as expected
 # Helper functions for both algorithms
 
 In order to make the code more readable, we will implement some helper functions that will be used in both Gibbs samplers.
-We now need to implement several functions to do the updates required in the Gibbs sampler for SBM.
+Most importantly, we need to implement several functions to do the updates required in the Gibbs sampler for SBM.
 
 ```{r,include=FALSE}
 #  initialize randomly a vector z of labels on which we will try the functions
@@ -154,7 +153,6 @@ z <- sample(1:3,size=n,replace=T)
 z
 ```
 
-We also fix some inputs for the samplers: the parameters used in our two priors, $\gamma=\alpha=\beta=1$, the number of burn-in iterations ($500$) and the number of real iterations $B=2000$. 
 ```{r intialization,include=FALSE}
 B <- 2000
 alpha = beta = gamma = 1 
@@ -163,9 +161,8 @@ k=3
 burn_in=500
 ```
 
-We implement the function `prior_prob` that computes the prior predictive assignment probabilities $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$, given the vector of labels $z$, the number of communities $k$ and the parameter $\gamma$. The output is a vector containing the values of $p(z_i = a \mid z_{-i})$ for each value of $a$. This function will be used in the Gibbs sampler to compute the prior probabilities of each label, which are needed to update the labels in the Gibbs sampling process.
-
-We have $n_a(z) = \sum_{i = 1}^n  \mathbb{1}(z_i = a)$: $n_a(z_{-i})$, the number of nodes (excluding the $i$-th node) assigned to block $a$, is computed with the function `N_a`, taking as input a vector of labels $z$ and the number of communities $k$.
+* The function `prior_prob` computes the prior predictive assignment probabilities $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$, given the vector of labels $z$, the number of communities $k$ and the parameter $\gamma$. The output is a vector containing the values of $p(z_i = a \mid z_{-i})$ for each value of $a$. This function will be used in the Gibbs sampler to compute the prior probabilities of each label, which are needed to update the labels in the Gibbs sampling process.
+We define $n_a(z) = \sum_{i = 1}^n  \mathbb{1}(z_i = a)$ as the number of nodes assigned to block $a$ and  $n_a(z_{-i})$ the number of nodes assigned to block $a$, excluding the $i$-th node. These quantities are computed using the function `N_a`, taking as input a vector of labels $z$ and the number of communities $k$.
 ```{r,include=FALSE}
 # input: z and k
 # output:  k-dimensional vector with number of elements for each block
@@ -182,17 +179,14 @@ N_a(z,k)
 # output: vector of prior prob for each a 
 prior_prob <-function(k_in,z_in,ind,gamma_in){
   p_zi <- rep(0,k_in)
-  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k_in)
+  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+ gamma_in)/
+            (n-1+gamma_in*k_in)
   return(p_zi ) 
 }
 
 prior_prob(3,z,3,gamma)
 ```
-We now need to compute the likelihood contribution to $z_i=a$ through (5):
-$$
-\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}
-$$
-We implement a function `likelihood` that computes the above product, given $P,i,k$ and $z$: the output is a vector containing the values $\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}$ for each $a$. However, running the function on some test data, we see that the output is very small:
+* The function `likelihood` computes the likelihood contribution to $z_i=a$ through (5): $\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}$. The inputs are $P,i,k$ and $z$, the output is a vector containing the values $\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}$ for each $a$. However, running the function on some test data, we see that the output is very small:
 ```{r likelihood,echo=FALSE}
 # all of these codes ought to be redone with in mind when ind = 99 
 # input: matrix P, index  and k
@@ -208,7 +202,8 @@ for (j in (ind+1):n){
  }
  # second product of the before last equation: fix i and do the product before i 
 for (k_in in 1:(ind-1)){
-  p2 <- p2*(P_in[z_in[k_in],a]**(A[k_in,ind])) * ((1-P_in[z_in[k_in],a])**(1-A[k_in,ind]))
+  p2 <- p2*(P_in[z_in[k_in],a]**(A[k_in,ind])) * ((1-P_in[z_in[k_in],a])**
+                                                    (1-A[k_in,ind]))
  }
   return(p2*p1) 
 }
@@ -223,30 +218,12 @@ So, in order to avoid numerical instability in the computations, it may be helpf
  & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{ki}+(1-A_{ki})\log(1-P_{z_{k}\ a})
 \end{align}
 
-We implement then a function `log_likelihood` that computes the logarithm of the above product, given $P$, $i$, $k$ and $z$. The output is a vector containing the values $\log\left(\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}\right)$ for each $a$.
+* The function `log_likelihood` thus computes the logarithm of the product in (5) using the formula above, given $P$, $i$, $k$ and $z$. The output is a vector containing the values $\log\left(\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}\right)$ for each $a$.
 ```{r log_likelihood,include=FALSE}
-#to uniform with the one before ie with the two fors 
+#to uniform with the one before ie with the two 'for'
 #we are working with very small quantities probably better to do the log 
 # input: P_in, index , k , z
 # output: the log likelihood 
-log_likelihood_2<-function(P_in,ind,k_in,z_in){
-   a <- 1:k_in
-   p1<- rep(0,k_in)
-   p2<- rep(0,k_in)
-  
-   #first product of the before last equation: fix i and do the product after i 
-  for (j in (ind+1):n){
-     p1 <- p1 +(log(P_in[a,z_in[j]])*(A[ind,j])) + (log((1-P_in[a,z_in[j]]))*(1-A[ind,j]))
-   }
-   #second product of the before last equation: fix i and do the product before i 
-  for (k_in in 1:(ind-1)){
-    p2 <- p2+ (log(P_in[z_in[k_in],a])*(A[k_in,ind])) + (log((1-P_in[z_in[k_in],a]))*(1-A[k_in,ind]))
-   }
-  return(p2+p1) 
-}
-
-
-
 log_likelihood<-function(P_in,ind,k_in,z_in){
  a <- 1:k_in
  p<- rep(0,k_in) 
@@ -254,7 +231,8 @@ log_likelihood<-function(P_in,ind,k_in,z_in){
  for (j in 1:n){
    #skips the product when j = i 
    if (j!=ind) {
-      p <- p + (log(P_in[a,z_in[j]])*(A[ind,j])) + (log(1-P_in[a,z_in[j]])*(1-A[ind,j]))
+      p <- p + (log(P_in[a,z_in[j]])*(A[ind,j])) + (log(1-P_in[a,z_in[j]])
+                                                    *(1-A[ind,j]))
    } 
       # since we passed to log we sum probabilities instead of multiplying 
  } 
@@ -262,11 +240,10 @@ log_likelihood<-function(P_in,ind,k_in,z_in){
   return(p) 
 }
 log_likelihood(P_true, 10, 3, z)
-log_likelihood_2(P_true, 10, 3, z)
 log(likelihood(P_true, 10, 3, z))
 ```
 
-In order to compute the full conditional of $z_i$ in a logarithmic scale, we also make another function returning the log of the prior predictive probabilities: `prior_prob_log`. 
+* The function `prior_prob_log` returns the logarithm of the prior predictive probabilities, in order to compute the full conditional of $z_i$ in a logarithmic scale.
 ```{r,include=FALSE}
 # input : k, z, index, gamma
 # output: vector of log(prior prob) for each a 
@@ -278,8 +255,10 @@ prior_prob_log <-function(ind,k_in,z_in,gamma_in){
 prior_prob_log(3,3,z,gamma)
 ```
 
-With these functions we are able to compute $p_a=p(z_{i}=a|z_{-i},A,P)$ up to a normalization constant; to get the actual posterior probability we ought to  normalize the vector $(p_{1}, p_{2},\dots,p_{k})$. We do so with the log-sum-exp trick: the normalized probability value is $$\frac{p_a}{\sum_{i=1}^k p_{i}} = \frac{\exp(\log p_a -c)}{\sum_{i=1}^k \exp(\log p_{i}-c)}$$, where $c=\max \{\log p_1,\dots,\log p_k\}$, which is numerically more stable than computing the probabilities directly from the log values.
-We do this in the function `update_zi`, which computes the posterior probabilities of $z_i=a$ for each $a$ given $z,P,k,i,\gamma$ and returns the normalized vector of probabilities.
+With these functions we are able to compute $p_a=p(z_{i}=a|z_{-i},A,P)$ up to a normalization constant; to get the actual posterior probability we ought to  normalize the vector $(p_{1}, p_{2},\dots,p_{k})$. 
+We do so with the log-sum-exp trick: the normalized probability value is $$\frac{p_a}{\sum_{i=1}^k p_{i}} = \frac{\exp(\log p_a -c)}{\sum_{i=1}^k \exp(\log p_{i}-c)}$$ where $c=\max \{\log p_1,\dots,\log p_k\}$, which is numerically more stable than computing the probabilities directly from the log values.
+
+* The function `update_zi` does this: it computes the posterior probabilities of $z_i=a$ for each $a$ given $z,P,k,i,\gamma$ and returns the normalized vector of probabilities.
 
 ```{r,include=FALSE}
 # input: k, z , index, gamma , P 
@@ -307,7 +286,7 @@ set.seed(4000)
 
 sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   # initialize z
-  z_SBM <- sample(1:k_in,size=n,replace=T) # sample function; maybe kmeans???
+  z_SBM <- sample(1:k_in,size=n,replace=T) # sample function
   z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
   assignment_mat <- matrix(0, nrow = n, ncol = k_in)
   assignment_mat[cbind(1:n, z_SBM)] <- 1
@@ -327,7 +306,9 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
     {
       # update z_i
       assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
-      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+      # we sample from k-variate distribution with probabilities of assigned 
+      # matrix
+      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,]))
     }
     z_mat[j, ] <- z_SBM
   }
@@ -335,12 +316,14 @@ sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
   return(MAP_partition)
 }
 ```
+
 We run the algorithm once with $k=3$, to get an idea of what the output might be.
+
 ```{r}
 S<-sampler_SBM(A, 3, B, alpha, beta, gamma)
 S
 ```
-All nodes belonging (according to the true labels) to block $2$ and $3$ are assigned to the same block. We will do a Monte Carlo study both on this and the algorithm which we implement next.
+All nodes belonging, according to the true labels, to block $2$ and $3$ are assigned to the same block. We will do a Monte Carlo study both on this and the algorithm which we implement next.
 
 # Additional functions for Algorithm 2
 
@@ -357,7 +340,8 @@ rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
 ```
 
 With respect to the algorithm 1, we need to update differently $\epsilon$ and the matrix $P$.
-```{r}
+
+```{r,include=FALSE}
 # compute values p,q, needed to update epsilon
 # input: matrix P
 # output: p, minimum diagonal element of P, and q, maximum off-diagonal element of P
@@ -369,9 +353,10 @@ compute_p_q <- function(P_in) {
 }
 compute_p_q(P_true)
 ```
+
 To update $\epsilon$ we want to sample from its posterior distribution using equation (10), which gives the density of the full conditional:
-$$\epsilon \mid y,P \propto \epsilon^{-k(k-1)/2} \cdot \mathbb{1}_{\{\max\{q, 1 - y^{-1/k}\} < \epsilon < p\}}$$
-where $p = \min_a P_{aa}$ and $q = \max_{a < b} P_{ab}$ and $y$ is a latent variable suitably defined. 
+$$\epsilon \mid y,P \propto \epsilon^{-k(k-1)/2} \cdot 1_{\{\max\{q, 1 - y^{-1/k}\} < \epsilon < p\}}$$
+where $p = \min_a P_{aa}$ and $q = \max_{a < b} P_{ab}$ and $y$ is a latent variable suitably defined.   
 Given $L := \max\{q, 1 - y^{-1/k}\}$ and $a = -\frac{k(k-1)}{2} + 1$, the cumulative distribution function of such density is $$F(\epsilon) = \frac{\epsilon^a - L^a}{p^a - L^a}$$ for $\epsilon \in (L,p)$.
 
 We use the inverse CDF method to do the sampling: we generate $u \sim \mathcal{U}(0,1)$ and we compute $F^{-1}(u)$, which gives a sample $\epsilon$ from the desired distribution. Notice that, before applying this method, we sample $y$ from $\mathcal{U}(0,1-\epsilon^{-k}$ using the previous value of $\epsilon$. We implement this in the function `sample_epsilon`, which computes the new value of $\epsilon$ given the previous one, $P$ and $k$.
@@ -418,8 +403,8 @@ sample_epsilon(P_true,k,0.3)
 ```
 
 ```{r,include=FALSE}
-# check that the sampler is correct: compare the histogram of sampled values of eps
-# with the theoretical density defined in equation (10)
+# check that the sampler is correct: compare the histogram of sampled values of 
+# eps with the theoretical density defined in equation (10)
 
 # Generate 10,000 samples of epsilon using the sample_epsilon function
 # starting from an initial epsilon value
@@ -460,18 +445,19 @@ lines(eps_vals, dens_vals, col = "red", lwd = 2)
 
 legend("topright",
        legend = c("Densità teorica", "Istogramma campioni"),
-       col = c("red", rgb(0,0,1,0.3)), lwd = c(2, NA), fill = c(NA, rgb(0,0,1,0.3)))
+       col = c("red", rgb(0,0,1,0.3)), lwd = c(2, NA), fill = 
+         c(NA, rgb(0,0,1,0.3)))
 ```
 
 We also need to update $P$ conditional on $\epsilon$, $A$ and $z$, according to equation (9):
-$$
+
 \begin{align}
 P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O_{aa}(z) + \alpha, n_{aa}(z) - O_{aa}(z) + \beta\right), \quad 1 \leq a \leq k, \\
 P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O_{ab}(z) + \alpha, n_{ab}(z) - O_{ab}(z) + \beta \right), \quad 1 \leq a < b \leq k.
 \end{align}
-$$
+
 We do this with the function `update_P`, which computes the posterior samples of the matrix $P$ given $\epsilon,A,z,k,\alpha$ and $\beta$ sampling from the truncated Beta distribution.
-```{r}
+```{r,include=FALSE}
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
 {
     # compute parameters
@@ -522,6 +508,8 @@ sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
     {
       # update z_i
       assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
+      # we sample from k-variate distribution with probabilities of assigned 
+      # matrix
       z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
     }
     z_mat[j, ] <- z_SBM
@@ -539,7 +527,10 @@ S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamm
 # Monte Carlo simulation for Gibbs sampler for SBM
 
 
-We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. 
+The inputs for the samplers are the parameters used in our two priors, $\gamma=\alpha=\beta=1$, the number of burn-in iterations ($500$) and the number of real iterations $B=2000$. 
+
+For each run of the algorithm we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
 ```{r Montecarlo Simulation one k equal three}
@@ -549,13 +540,15 @@ MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
 randindex_vec= rep(0,n_it)
 for (i in (1:n_it)){
   A <- createA(P_true)
-  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=3 , B=B , alpha=alpha , 
+                                       beta=beta, gamma =gamma)
   randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
 }
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
 Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+
 ```{r,echo=FALSE}
 cluster_df <- data.frame(n_clusters = row_unique_n)
 

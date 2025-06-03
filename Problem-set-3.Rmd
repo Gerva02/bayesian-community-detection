@@ -1,0 +1,713 @@
+---
+title: "Problem Set 3: Bayesian community detection"
+author: |
+  
+  Simone Maria Gervasoni (1155376)  
+  Alice Leto (1166310)
+  Matteo Magliano (992552)
+  Maria Chiara Menicucci (1165302)
+  Marinella Nigro (950475)
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 3
+---
+\newpage
+```{r,include=FALSE}
+rm(list=ls())
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE)
+```
+
+```{r,include=FALSE}
+library(tidyverse)
+library(salso)
+library(truncdist)
+library(mclust)
+library(fossil)
+```
+
+
+# Problem setup
+We consider a network made of $3$ communities: a central community with $60$ nodes and two peripheral communities with $20$ nodes each, so that the number of nodes is $n=100$. Thus the vector of real labels is $$z = (\underbrace{1, \dots, 1}_{60\text{ times}},\ 
+     \underbrace{2, \dots, 2}_{20\text{ times}},\ 
+     \underbrace{3, \dots, 3}_{20\text{ times}})$$
+The connectivity matrix $P$ of the network is known and is given by 
+$$
+P = \begin{bmatrix}
+0.30 & 0.08 & 0.08 \\
+0.08 & 0.10 & 0.02 \\
+0.08 & 0.02 & 0.10 \\
+\end{bmatrix}
+$$
+```{r,include=FALSE}
+P_true <- matrix(c(0.3, 0.08, 0.08, 0.08, 0.10, 0.02,0.08, 0.02 ,0.1), nrow=3 , ncol=3 ) 
+k_true <- 3
+n <- 100
+z_true = c(rep(1,60), rep(2,20), rep(3,20))
+z_true
+```
+In reality, we do not have $P$: we only observe the connections in the graph, i. e. its adjacency matrix $A$, which is indeed an input in our algorithms, while the true labels $z$ and the true connectivity matrix $P$ are to be retrieved. We shall then generate some synthetic observations of $A$ using the true labels $z$ and the true connectivity matrix $P$ and then forget about $z,P$, in order to investigate the performance of assortative SBM versus classical SBM.
+
+To this end we implement a function <b><code>createA</code></b> that generates the adjacency matrix $A$ from the true labels $z$ and the true connectivity matrix $P$, where each element $a_{ij}$ of $A$ is sampled from a Bernoulli random variable with parameter $P_{z_i z_j}$.
+```{r,include=FALSE}
+set.seed(3213)
+
+#input P_true -> output A 
+createA <- function(P_true){
+  #build the n × n matrix of edge probabilities (simple matrix indexing does 
+  #all the work)
+  prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
+  
+  #sample only the upper-triangular Bernoulli outcomes, since graph is undirected
+  A1 <- matrix(0, n, n)                      # initialize, diag already 0
+  keep <- upper.tri(A1)                        
+  A1[keep] <- rbinom(sum(keep), size = 1, prob = prob_mat[keep])
+  
+  # mirror to lower triangle to make A symmetric
+  A1 <- A1 + t(A1)
+  return(A1)
+}
+A<-createA(P_true)
+```
+
+In the algorithm we will need to compute some quantities describing connections in a graph made of communities: $O_{a,b}(z)$ is the number of connections between community $a$ and community $b$, given the labels $z$, and $n_{a,b}(z)$ is the maximum number of edges that can be created between community $a$ and community $b$. It holds $$n_{ab}(z)=\left\{\begin{matrix}n_{a}(z)n_{b} (z)\quad a\neq b \\
+\binom{n_{a}(z)}{2} = \frac{1}{2}n_{a}(z)(n_{a}-1 ) \quad a = b\end{matrix}\right.$$ 
+
+Considering that the algorithm we will implement will be executed a large number of times (and, in general, the computational burden of the algorithm itself is not negligible), we implement functions in a vectorized form as much as possible, so as to rely on R's optimized functions - such as product of matrices - and reduce the number of loops. For instance, instead of computing $O_{ab}(z)$ entry by entry, we see $O_{ab}$ as an element of a matrix, which can be computed directly as resulting from a product.
+
+Specifically, given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
+\begin{align}
+O_{ab}(z) & =  \sum_{i\neq j}^{}1(z_{i}= a , z_{j}=b)A_{ij}\\
+ & = \sum_{i=1}^n \sum_{j=1}^n 1\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } 1\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
+ & = (q^{a})^tAq^{b}
+\end{align}
+
+where we have used the fact that if $i=j$ then $A_{ij}=0$.
+
+Defining the matrix $Q$
+$$
+\underbrace{ Q  }_{ n\times k } = \begin{pmatrix}
+q^{1},  \dots , q^{k}
+\end{pmatrix}
+$$ 
+where $q^{i}$ is a column vector as defined above, we have:
+\begin{align}
+(Q^{T}AQ)_{ab}  & = 
+\sum_{i=1}^{n}\sum_{j=1}^{n}Q_{ia}A_{ij}Q_{jb} \\
+ & =\sum_{i=1}^{n}\sum_{j=1}^{n}1(z_{i}=a)A_{ij}1(z_{j}=b)
+\end{align}
+so that $$O(z) = Q^{T}AQ$$
+unless we are considering the diagonal: in the initial formula, when $a=b$, each connection is counted twice (in the couple $(i, j)$ and the couple $(j,i)$), so we ought to divide the diagonal of $O$ computed as above by $2$.
+We implement a function `O` that, given an adjacency matrix $A$, labels $z$ and the number of communities $k$, computes the matrix $O = Q^{T}AQ$ and a function `N` that computes the maximum number of edges that can be created between groups $a$ and $b$, given the labels $z$ and $k$.
+
+
+```{r function O and N,include=FALSE} 
+# k is an argument because we need to also calculate with k=4 
+# (i. e. the overfitted model) this quantity 
+
+
+# input:  A, z, k 
+# output: O (i.e. number of connections actually made between groups)
+O <- function(A_in, z_in, k ){
+  Q <- matrix(rep(NA,k*n),nrow=n,ncol=k)
+  # make each q_i and insert in Q
+  for (j in 1:k){
+    Q[,j]<-as.numeric(z_in==j)
+  }
+  # matrix multiplication to get output
+  mat<-t(Q) %*% A_in %*% Q
+  # divide diagonal by 2
+  diag(mat) <- diag(mat)/2
+  mat
+}
+
+# input:  z, k 
+# output: N (i.e. maximum number of possible connections)
+N <- function( z_in, k ){
+  # elements off the diagonal
+  n_a    <- tabulate(z_in, nbins = k)  
+  N      <- outer(n_a, n_a, "*") 
+  # binomial coefficient for the diagonal 
+  diag(N) <- choose(n_a,2)
+  N   
+}
+
+O(A,z_true,k=3) 
+N(z_true,k=3) 
+O(A,z_true,k=3)/ N(z_true,k=3) # this is similar to matrix P, as expected
+```
+
+
+
+# Helper functions for both algorithms
+
+In order to make the code more readable, we will implement some helper functions that will be used in both Gibbs samplers.
+Most importantly, we need to implement several functions to do the updates required in the Gibbs sampler for SBM.
+
+```{r,include=FALSE}
+#  initialize randomly a vector z of labels on which we will try the functions
+set.seed(3213)
+z <- sample(1:3,size=n,replace=T)
+z
+```
+
+```{r intialization,include=FALSE}
+B <- 2000
+alpha = beta = gamma = 1 
+k_possible <- c(3,4)
+k=3
+burn_in=500
+```
+
+We implement the function `prior_prob` that computes the prior predictive assignment probabilities $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$, given the vector of labels $z$, the number of communities $k$ and the parameter $\gamma$. The output is a vector containing the values of $p(z_i = a \mid z_{-i})$ for each value of $a$. This function will be used in the Gibbs sampler to compute the prior probabilities of each label, which are needed to update the labels in the Gibbs sampling process.
+
+We have $n_a(z) = \sum_{i = 1}^n  1(z_i = a)$: $n_a(z_{-i})$, the number of nodes (excluding the $i$-th node) assigned to block $a$, is computed with the function `N_a`, taking as input a vector of labels $z$ and the number of communities $k$.
+```{r,include=FALSE}
+# input: z and k
+# output:  k-dimensional vector with number of elements for each block
+N_a <- function(z_in,k_in){
+  # counts occurrence for each bin 
+  n_out=tabulate(z_in,nbins=k_in)
+  return(n_out)
+}
+N_a(z,k)
+```
+
+```{r,include=FALSE}
+# input : k, z, index, gamma
+# output: vector of prior prob for each a 
+prior_prob <-function(k_in,z_in,ind,gamma_in){
+  p_zi <- rep(0,k_in)
+  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k_in)
+  return(p_zi ) 
+}
+
+prior_prob(3,z,3,gamma)
+```
+We now need to compute the likelihood contribution to $z_i=a$ through (5):
+$$
+\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}=\prod _{j \neq i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})}
+$$
+We implement a function `likelihood` that computes the above product, given $P,i,k$ and $z$: the output is a vector containing the values $\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}$ for each $a$. However, running the function on some test data, we see that the output is very small:
+```{r likelihood,echo=FALSE}
+# all of these codes ought to be redone with in mind when ind = 99 
+# input: matrix P, index  and k
+# output: the likelihood probability (up to a constant)
+likelihood<-function(P_in,ind,k_in,z_in){
+ a <- 1:k_in
+ p1<- rep(1,k_in)
+ p2<- rep(1,k_in)
+
+ # first product of the before last equation: fix i and do the product after i 
+for (j in (ind+1):n){
+   p1 <- p1*(P_in[a,z_in[j]]**(A[ind,j])) * ((1-P_in[a,z_in[j]])**(1-A[ind,j]))
+ }
+ # second product of the before last equation: fix i and do the product before i 
+for (k_in in 1:(ind-1)){
+  p2 <- p2*(P_in[z_in[k_in],a]**(A[k_in,ind])) * ((1-P_in[z_in[k_in],a])**(1-A[k_in,ind]))
+ }
+  return(p2*p1) 
+}
+
+likelihood(P_true, 10, 3, z) # P_true is used to try the function
+```
+So, in order to avoid numerical instability in the computations, it may be helpful to re-write this formula passing to the logarithm, that for formula (5) becomes:
+
+\begin{align}
+ & \log\left(\prod _{j>i} P_{a \ z_{j}}^{A_{ij}}(1-P_{a \ z_{j}})^{(1-A_{ij})} \prod _{k<i} P_{z_{k}\ a }^{A_{ki} }(1-P_{z_{k}\ a})^{(1-A_{ki})} \right) \text{(no diagonal needed)}= \\ 
+  & \sum_{j>i}^{} \log(P_{a\ z_{j}} )A_{ij} + (1-A_{ij})\log(1-P_{a\ z_{j}}) +  \\
+ & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{ki}+(1-A_{ki})\log(1-P_{z_{k}\ a})
+\end{align}
+
+We implement then a function `log_likelihood` that computes the logarithm of the above product, given $P$, $i$, $k$ and $z$. The output is a vector containing the values $\log\left(\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}\right)$ for each $a$.
+```{r log_likelihood,include=FALSE}
+#to uniform with the one before ie with the two fors 
+#we are working with very small quantities probably better to do the log 
+# input: P_in, index , k , z
+# output: the log likelihood 
+log_likelihood_2<-function(P_in,ind,k_in,z_in){
+   a <- 1:k_in
+   p1<- rep(0,k_in)
+   p2<- rep(0,k_in)
+  
+   #first product of the before last equation: fix i and do the product after i 
+  for (j in (ind+1):n){
+     p1 <- p1 +(log(P_in[a,z_in[j]])*(A[ind,j])) + (log((1-P_in[a,z_in[j]]))*(1-A[ind,j]))
+   }
+   #second product of the before last equation: fix i and do the product before i 
+  for (k_in in 1:(ind-1)){
+    p2 <- p2+ (log(P_in[z_in[k_in],a])*(A[k_in,ind])) + (log((1-P_in[z_in[k_in],a]))*(1-A[k_in,ind]))
+   }
+  return(p2+p1) 
+}
+
+
+
+log_likelihood<-function(P_in,ind,k_in,z_in){
+ a <- 1:k_in
+ p<- rep(0,k_in) 
+
+ for (j in 1:n){
+   #skips the product when j = i 
+   if (j!=ind) {
+      p <- p + (log(P_in[a,z_in[j]])*(A[ind,j])) + (log(1-P_in[a,z_in[j]])*(1-A[ind,j]))
+   } 
+      # since we passed to log we sum probabilities instead of multiplying 
+ } 
+ 
+  return(p) 
+}
+log_likelihood(P_true, 10, 3, z)
+log_likelihood_2(P_true, 10, 3, z)
+log(likelihood(P_true, 10, 3, z))
+```
+
+In order to compute the full conditional of $z_i$ in a logarithmic scale, we also make another function returning the log of the prior predictive probabilities: `prior_prob_log`. 
+```{r,include=FALSE}
+# input : k, z, index, gamma
+# output: vector of log(prior prob) for each a 
+prior_prob_log <-function(ind,k_in,z_in,gamma_in){
+  p_zi <- rep(0,k_in)
+  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+ gamma_in)/(n-1+gamma_in*k_in)
+  return(log(p_zi) ) 
+}
+prior_prob_log(3,3,z,gamma)
+```
+
+With these functions we are able to compute $p_a=p(z_{i}=a|z_{-i},A,P)$ up to a normalization constant; to get the actual posterior probability we ought to  normalize the vector $(p_{1}, p_{2},\dots,p_{k})$. We do so with the log-sum-exp trick: the normalized probability value is $$\frac{p_a}{\sum_{i=1}^k p_{i}} = \frac{\exp(\log p_a -c)}{\sum_{i=1}^k \exp(\log p_{i}-c)}$$, where $c=\max \{\log p_1,\dots,\log p_k\}$, which is numerically more stable than computing the probabilities directly from the log values.
+We do this in the function `update_zi`, which computes the posterior probabilities of $z_i=a$ for each $a$ given $z,P,k,i,\gamma$ and returns the normalized vector of probabilities.
+
+```{r,include=FALSE}
+# input: k, z , index, gamma , P 
+# output: the "normalized"(i.e. the sum = 1) vector of probabilities
+update_zi <- function(k_in,z_SBM,index,gamma_in, P_in ){
+  # we sum the prior with the likelihood
+  zi_probs_log <- prior_prob_log(  index ,k_in, z_SBM ,gamma_in) +
+   log_likelihood(P_in,index, k_in , z_SBM) 
+
+  max_log <- max(zi_probs_log)
+  zi_probs <- exp(zi_probs_log- max_log) # to check
+  zi_probs <- zi_probs/sum(zi_probs)
+  return(zi_probs)
+}
+update_zi(3, z_true, 100 , gamma , P_true)
+```
+
+
+
+# Algorithm 1: Gibbs sampler for SBM
+
+We can now implement the Gibbs sampler for SBM. This function outputs directly the MAP partition computed on the posterior samples of the vector $z$ (discarding those obtained during the burn-in period).
+```{r}
+set.seed(4000)
+
+sampler_SBM=function(A, k_in, B, alpha, beta, gamma){
+  # initialize z
+  z_SBM <- sample(1:k_in,size=n,replace=T) # sample function; maybe kmeans???
+  z_mat <- matrix(0, nrow=B+burn_in , ncol=n ) 
+  assignment_mat <- matrix(0, nrow = n, ncol = k_in)
+  assignment_mat[cbind(1:n, z_SBM)] <- 1
+  P <- matrix(0, k_in, k_in)
+  for (j in (1:(B+burn_in)))
+  {
+    O_mat <- O(A,z_SBM,k_in)
+    N_mat <- N(z_SBM,k_in)
+    # update P
+    shape1 <- O_mat + alpha               
+    shape2 <- N_mat - O_mat + beta
+    keep <- upper.tri(P, diag = TRUE)
+    P[keep] <- rbeta(sum(keep), shape1[keep], shape2[keep])
+    P[lower.tri(P)] <- t(P)[lower.tri(P)] 
+    
+    for (i in (1:n))
+    {
+      # update z_i
+      assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
+      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+    }
+    z_mat[j, ] <- z_SBM
+  }
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
+  return(MAP_partition)
+}
+```
+We run the algorithm once with $k=3$, to get an idea of what the output might be.
+```{r}
+S<-sampler_SBM(A, 3, B, alpha, beta, gamma)
+S
+```
+All nodes belonging (according to the true labels) to block $2$ and $3$ are assigned to the same block. We will do a Monte Carlo study both on this and the algorithm which we implement next.
+
+# Additional functions for Algorithm 2
+
+We implement some additional functions which will be needed in the Gibbs sampler for assortative SBM. 
+
+We will need to generate from a Beta random variable truncated in $(a,b)$: we implement the function `rtrunct_beta` which generates samples from a Beta distribution with parameters $\alpha,\beta$, truncated in $(a,b)$ (with default values $(0,1)$), relying on the inverse CDF method.
+```{r,include=FALSE}
+rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
+  Fa <- pbeta(a, alpha, beta)
+  Fb <- pbeta(b, alpha, beta)
+  u <- runif(n, Fa, Fb)
+  qbeta(u, alpha, beta)
+}
+```
+
+With respect to the algorithm 1, we need to update differently $\epsilon$ and the matrix $P$.
+```{r}
+# compute values p,q, needed to update epsilon
+# input: matrix P
+# output: p, minimum diagonal element of P, and q, maximum off-diagonal element of P
+compute_p_q <- function(P_in) {
+  p <- min(diag(P_in))
+  q <- max(P_in[lower.tri(P_in)])
+  parameter <- c(p,q)
+  return(parameter)
+}
+compute_p_q(P_true)
+```
+To update $\epsilon$ we want to sample from its posterior distribution using equation (10), which gives the density of the full conditional:
+$$\epsilon \mid y,P \propto \epsilon^{-k(k-1)/2} \cdot 1_{\{\max\{q, 1 - y^{-1/k}\} < \epsilon < p\}}$$
+where $p = \min_a P_{aa}$ and $q = \max_{a < b} P_{ab}$ and $y$ is a latent variable suitably defined. 
+Given $L := \max\{q, 1 - y^{-1/k}\}$ and $a = -\frac{k(k-1)}{2} + 1$, the cumulative distribution function of such density is $$F(\epsilon) = \frac{\epsilon^a - L^a}{p^a - L^a}$$ for $\epsilon \in (L,p)$.
+
+We use the inverse CDF method to do the sampling: we generate $u \sim \mathcal{U}(0,1)$ and we compute $F^{-1}(u)$, which gives a sample $\epsilon$ from the desired distribution. Notice that, before applying this method, we sample $y$ from $\mathcal{U}(0,1-\epsilon^{-k}$ using the previous value of $\epsilon$. We implement this in the function `sample_epsilon`, which computes the new value of $\epsilon$ given the previous one, $P$ and $k$.
+
+
+```{r,include=FALSE}
+# input: matrix P, k value and eps
+# output: epsilon 
+sample_epsilon <- function(P_in, k, eps) {
+  p_q<-compute_p_q(P_in)
+  p<-p_q[1]
+  q<-p_q[2]
+  
+  # Exponent in density
+  exponent <- -k * (k - 1) / 2
+  
+  repeat {
+    # Step 1:
+    u <- runif(1)
+    
+    # Step 2:
+    y_max <- (1 - eps)^(-k)
+    y <- runif(1, 0, y_max)
+    # compute L
+    L <- max(q, 1 - y^(-1 / k))
+    
+    if (L >= p) {
+      next  # try again, invalid range
+    }
+  
+    a <- exponent + 1
+    FL <- L^a
+    Fp <- p^a
+    F_u <- FL + u * (Fp - FL)
+    # Step 3: 
+    epsilon <- F_u^(1 / a)
+    
+    if (epsilon > L && epsilon < p) {
+      return(epsilon)
+    }
+  }
+}
+sample_epsilon(P_true,k,0.3) 
+```
+
+```{r,include=FALSE}
+# check that the sampler is correct: compare the histogram of sampled values of eps
+# with the theoretical density defined in equation (10)
+
+# Generate 10,000 samples of epsilon using the sample_epsilon function
+# starting from an initial epsilon value
+set.seed(123)
+
+eps_init=0.3
+eps_vec <- numeric(10000)
+for (i in 1:10000) {
+   epsilon <- sample_epsilon(P_true, k, eps_init)
+   eps_vec[i] <- epsilon
+}
+
+# Define parameters from P_true
+k <- 3
+p <- min(diag(P_true))
+q <- max(P_true[lower.tri(P_true)])
+
+# define the theoretical (unnormalized) density from equation (10)
+true_density <- function(eps, k) {
+  eps^(-k*(k-1)/2) * (1 - eps)^(-k)
+}
+
+# evaluate the density over a grid of values between q and p
+eps_vals <- seq(q + 1e-6, p - 1e-6, length.out = 1000)
+dens_vals <- true_density(eps_vals, k)
+
+# normalize the density to make it a proper PDF
+Z <- integrate(true_density, lower = q + 1e-6, upper = p - 1e-6, k = k)$value
+dens_vals <- dens_vals / Z
+
+# plot histogram of sampled epsilons with overlay of the theoretical density
+hist(eps_vec, breaks = 40, probability = TRUE,
+     col = rgb(0, 0, 1, 0.3), border = "white",
+     main = expression(paste("Istogramma di ", epsilon, " + densità teorica")),
+     xlab = expression(epsilon), xlim = c(q, p))
+
+lines(eps_vals, dens_vals, col = "red", lwd = 2)
+
+legend("topright",
+       legend = c("Densità teorica", "Istogramma campioni"),
+       col = c("red", rgb(0,0,1,0.3)), lwd = c(2, NA), fill = c(NA, rgb(0,0,1,0.3)))
+```
+
+We also need to update $P$ conditional on $\epsilon$, $A$ and $z$, according to equation (9):
+$$
+\begin{align}
+P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O_{aa}(z) + \alpha, n_{aa}(z) - O_{aa}(z) + \beta\right), \quad 1 \leq a \leq k, \\
+P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O_{ab}(z) + \alpha, n_{ab}(z) - O_{ab}(z) + \beta \right), \quad 1 \leq a < b \leq k.
+\end{align}
+$$
+We do this with the function `update_P`, which computes the posterior samples of the matrix $P$ given $\epsilon,A,z,k,\alpha$ and $\beta$ sampling from the truncated Beta distribution.
+```{r}
+update_P = function(epsilon,A,z,k_in,alpha,beta) 
+{
+    # compute parameters
+    O_mat <- O(A,z,k_in)
+    N_mat <- N(z,k_in)
+    # update P on the diagonal
+    P_diag <- rtrunc_beta(k_in, diag(O_mat)+ alpha, 
+                           diag(N_mat) - diag(O_mat) + beta, a = epsilon, b = 1)
+    # update P off the diagonal
+    P <- matrix(0, nrow = k_in, ncol = k_in)
+    
+    idx <- which(lower.tri(P), arr.ind = TRUE)
+    n_idx <- nrow(idx)
+    shape1_vec <- O_mat[lower.tri(O_mat)] + alpha
+    shape2_vec <- N_mat[lower.tri(N_mat)] - O_mat[lower.tri(O_mat)] + beta
+    P[lower.tri(P)] <- rtrunc_beta(n_idx, shape1_vec, 
+                           shape2_vec, a = 0, b = epsilon)
+    
+    P[upper.tri(P)] <- t(P)[upper.tri(P)]
+    diag(P) = P_diag
+    return(P)
+}
+update_P(epsilon = 0.2, A = A, z = z, k = 3, alpha = alpha, beta = beta)
+```
+
+# Algorithm 2: Gibbs sampler for assortative SBM
+
+We can now write the code for the second algorithm.
+```{r}
+set.seed(3213)
+
+sampler_assortative_SBM=function(A, k_in, B, alpha, beta, gamma){
+  # initialize z
+  z_SBM <- sample(1:k_in,size=n,replace=T)  
+  z_mat <- matrix(0, nrow=B+burn_in, ncol=n) 
+  assignment_mat <- matrix(0, nrow = n, ncol = k_in)
+  assignment_mat[cbind(1:n, z_SBM)] <- 1
+  P <- matrix(0, k_in, k_in)
+  # initialize epsilon
+  num = nrow(A)
+  avg_deg = sum(A)/num
+  epsilon=avg_deg/(num-1)
+  for (j in (1:(B+burn_in)))
+    {
+    P <- update_P(epsilon,A,z_SBM,k_in,alpha,beta) 
+    epsilon <- sample_epsilon(P,k_in,epsilon)
+    for (i in (1:n))
+    {
+      # update z_i
+      assignment_mat[i,] = update_zi(k_in ,z_SBM,i,gamma, P )
+      z_SBM[i] = sample(x=1:k_in, size = 1 , prob = c(assignment_mat[i,])) # we need to check these assignment matrices
+    }
+    z_mat[j, ] <- z_SBM
+  }
+  
+  MAP_partition <-salso(z_mat[(burn_in+1):(B+burn_in),],maxNClusters=k_in)
+  return(MAP_partition)
+}
+  
+S<-sampler_assortative_SBM(A=A, k=k , B=B , alpha=alpha , beta=beta, gamma =gamma)
+```
+
+
+
+# Monte Carlo simulation for Gibbs sampler for SBM
+
+
+We run the first algorithm $100$ times, each time for a new set of connections generated with the function `createA`. 
+The inputs for the samplers are the parameters used in our two priors, $\gamma=\alpha=\beta=1$, the number of burn-in iterations ($500$) and the number of real iterations $B=2000$. 
+
+For each run of the algorithm we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+
+We start with $k=3$.
+```{r Montecarlo Simulation one k equal three}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r,echo=FALSE}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r,echo=FALSE}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging (according to the real labels) to the first block are assigned to group $1$, while the other nodes (belonging to the second and third block) tend to be clustered together in a single group. This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels. In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
+
+Even though one community is not detected, the adjusted Rand index is quite high: considering the way the Rand index is computed, this result makes sense, since the first community, which has the largest number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. Notice that there are no outliers, meaning that the algorithm does not have peaks of accuracy (or cases of very low accuracy), but rather a stable performance across the iterations.
+
+We repeat the same simulation with $k=4$. We do not expect significant changes with respect to the results of the previous case.
+```{r Montecarlo Simulation one k equal four}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r,echo=FALSE}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r,echo=FALSE}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+The histogram shows again that, for the majority of the iterations, the estimated number of communities is two: even in the overfitted case, the fact that we do not require assortativity still implies that blocks that have similar connectivity structures may be grouped together regardless of their true labels and the input number of communities. However, the number of times $3$ communities have been estimated has slightly increased.
+
+The adjusted Rand index is still quite high, even though this time there are some outliers.
+
+#  Monte Carlo simulation for Gibbs sampler for assortative SBM
+
+We run the second algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
+
+We start with $k=3$.
+```{r Montecarlo Simulation two k equal three}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r,echo=FALSE}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r,echo=FALSE}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+Again, we observe that, for the majority of the iterations, the estimated number of communities is two. However, the frequency of $3$ clusters has increased sharply with respect to what we obtained with the first algorithm: it approaches $20$ out of $100$, while with the first algorithm the frequency of $3$ clusters was essentially negligible. Also, the mean Rand index has slightly increased.
+
+We conclude that assortativity in the SBM has some effect in allowing the sampler to detect the correct number of communities, but not as much as one might expect from the theoretical model. In our case, indeed, the second and third community are maybe too similar to be consistently separated from the sampler. 
+
+
+We repeat the same simulation with $k=4$.
+```{r Montecarlo Simulation  two k equal four}
+set.seed(1234)
+n_it = 100
+MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
+randindex_vec= rep(0,n_it)
+for (i in (1:n_it)){
+  A <- createA(P_true)
+  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=4 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
+}
+row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
+```
+
+Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+```{r,echo=FALSE}
+cluster_df <- data.frame(n_clusters = row_unique_n)
+
+ggplot(cluster_df, aes(x = n_clusters)) +
+  geom_histogram(bins = 15, fill = "blue") +
+  labs(title = "Monte-Carlo distribution of detected clusters",
+       x = "Number of clusters", y = "Frequency") +
+  theme_minimal(base_size = 13)
+```
+
+```{r,echo=FALSE}
+rand_df <- data.frame(rand_index = randindex_vec)
+
+ggplot(rand_df, aes(x = "", y = rand_index)) +
+  geom_boxplot(color="black", fill="lightblue",width = 0.4, outlier.shape = 1) +
+  labs(title = "Rand index across Monte-Carlo runs",
+       x = NULL, y = "Rand index") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+```
+
+
+In the overfitted case results do not change significantly from the previous case: there is a small number of iterations where the algorithm fails seriously, detecting $4$ communities, but the overall performance is similar; the Rand index has slightly decreased. 
+
