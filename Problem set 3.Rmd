@@ -267,14 +267,14 @@ We do so with the log-sum-exp trick: the normalized probability value is $$\frac
 
 ```{r,include=FALSE}
 # input: k, z , index, gamma , P 
-# output: the "normalized"(i.e. the sum = 1) vector of probabilities
+# output: the normalized vector of probabilities
 update_zi <- function(k_in,z_SBM,index,gamma_in, P_in ){
   # we sum the prior with the likelihood
   zi_probs_log <- prior_prob_log(  index ,k_in, z_SBM ,gamma_in) +
    log_likelihood(P_in,index, k_in , z_SBM) 
 
   max_log <- max(zi_probs_log)
-  zi_probs <- exp(zi_probs_log- max_log) # to check
+  zi_probs <- exp(zi_probs_log- max_log)
   zi_probs <- zi_probs/sum(zi_probs)
   return(zi_probs)
 }
