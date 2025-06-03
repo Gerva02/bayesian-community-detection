@@ -57,7 +57,8 @@ set.seed(3213)
 
 #input P_true -> output A 
 createA <- function(P_true){
-  #build the n × n matrix of edge probabilities (simple matrix indexing does all the work)
+  #build the n × n matrix of edge probabilities (simple matrix indexing does 
+  #all the work)
   prob_mat <- P_true[ z_true , z_true ]      # P_true[z_i , z_j]
   
   #sample only the upper-triangular Bernoulli outcomes
@@ -143,7 +144,7 @@ O(A,z_true,k=3)/ N(z_true,k=3) # this is similar to matrix P, as expected
 
 # Helper functions for both algorithms
 
-In order to make the code more reable, we will implement some helper functions that will be used in both Gibbs samplers.
+In order to make the code more readable, we will implement some helper functions that will be used in both Gibbs samplers.
 We now need to implement several functions to do the updates required in the Gibbs sampler for SBM.
 
 ```{r,include=FALSE}
@@ -222,7 +223,7 @@ So, in order to avoid numerical instability in the computations, it may be helpf
  & \sum_{k<i}^{}\log (P_{z_{k}\ a})A_{ki}+(1-A_{ki})\log(1-P_{z_{k}\ a})
 \end{align}
 
-We impelement then a function `log_likelihood` that computes the logarithm of the above product, given $P$, $i$, $k$ and $z$. The output is a vector containing the values $\log\left(\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}\right)$ for each $a$.
+We implement then a function `log_likelihood` that computes the logarithm of the above product, given $P$, $i$, $k$ and $z$. The output is a vector containing the values $\log\left(\frac{p(A|z_i=a,z_{-i},P)}{p(A_{-i}|z_{-i},P)}\right)$ for each $a$.
 ```{r log_likelihood,include=FALSE}
 #to uniform with the one before ie with the two fors 
 #we are working with very small quantities probably better to do the log 
@@ -255,7 +256,7 @@ log_likelihood<-function(P_in,ind,k_in,z_in){
    if (j!=ind) {
       p <- p + (log(P_in[a,z_in[j]])*(A[ind,j])) + (log(1-P_in[a,z_in[j]])*(1-A[ind,j]))
    } 
-      # since we passed to log we sum probabilities instead of multipling 
+      # since we passed to log we sum probabilities instead of multiplying 
  } 
  
   return(p) 
