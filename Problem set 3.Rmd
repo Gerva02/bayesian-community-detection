@@ -1,16 +1,15 @@
 ---
 title: "Problem Set 3"
-author: |
-  
-  Simone Maria Gervasoni (1155376)  
-  Alice Leto (1166310)  
-  Matteo Magliano (992552)
-  Maria Chiara Menicucci (1165302)
-  Marinella Nigro (950475)
+author: "\nSimone Maria Gervasoni (1155376)  \nAlice Leto (1166310)  \nMatteo Magliano
+  (992552)\nMaria Chiara Menicucci (1165302)\nMarinella Nigro (950475)\n"
 output:
   pdf_document:
-    toc: true
+    toc: yes
     toc_depth: 3
+  html_document:
+    toc: yes
+    toc_depth: '3'
+    df_print: paged
 ---
 \newpage
 ```{r}
