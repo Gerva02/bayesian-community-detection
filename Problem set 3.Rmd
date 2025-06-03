@@ -331,7 +331,7 @@ All nodes belonging, according to the true labels, to block $2$ and $3$ are assi
 
 We implement some additional functions which will be needed in the Gibbs sampler for assortative SBM. 
 
-We will need to generate from a Beta random variable truncated in $(a,b)$: we implement the function `rtrunct_beta` which generates samples from a Beta distribution with parameters $\alpha,\beta$, truncated in $(a,b)$ (with default values $(0,1)$), relying on the inverse CDF method.
+* The function `rtrunct_beta` generates samples from a Beta distribution with parameters $\alpha,\beta$, truncated in $(a,b)$ (with default values $(0,1)$), relying on the inverse CDF method. We will need to generate from a Beta random variable truncated in $(a,b)$. 
 ```{r,include=FALSE}
 rtrunc_beta <- function(n, alpha, beta, a = 0, b = 1) {
   Fa <- pbeta(a, alpha, beta)
@@ -361,7 +361,7 @@ $$\epsilon \mid y,P \propto \epsilon^{-k(k-1)/2} \cdot 1_{\{\max\{q, 1 - y^{-1/k
 where $p = \min_a P_{aa}$ and $q = \max_{a < b} P_{ab}$ and $y$ is a latent variable suitably defined.   
 Given $L := \max\{q, 1 - y^{-1/k}\}$ and $a = -\frac{k(k-1)}{2} + 1$, the cumulative distribution function of such density is $$F(\epsilon) = \frac{\epsilon^a - L^a}{p^a - L^a}$$ for $\epsilon \in (L,p)$.
 
-We use the inverse CDF method to do the sampling: we generate $u \sim \mathcal{U}(0,1)$ and we compute $F^{-1}(u)$, which gives a sample $\epsilon$ from the desired distribution. Notice that, before applying this method, we sample $y$ from $\mathcal{U}(0,1-\epsilon^{-k}$ using the previous value of $\epsilon$. We implement this in the function `sample_epsilon`, which computes the new value of $\epsilon$ given the previous one, $P$ and $k$.
+* The function `sample_epsilon` computes the new value of $\epsilon$ given the previous one, $P$ and $k$. We use the inverse CDF method to do the sampling: we generate $u \sim \mathcal{U}(0,1)$ and we compute $F^{-1}(u)$, which gives a sample $\epsilon$ from the desired distribution. Notice that, before applying this method, we sample $y$ from $\mathcal{U}(0,1-\epsilon^{-k}$ using the previous value of $\epsilon$. We implement this in the function `sample_epsilon`, which computes the new value of $\epsilon$ given the previous one, $P$ and $k$.
 
 
 ```{r,include=FALSE}
@@ -458,7 +458,7 @@ P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O_{aa}(z) + \alp
 P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O_{ab}(z) + \alpha, n_{ab}(z) - O_{ab}(z) + \beta \right), \quad 1 \leq a < b \leq k.
 \end{align}
 
-We do this with the function `update_P`, which computes the posterior samples of the matrix $P$ given $\epsilon,A,z,k,\alpha$ and $\beta$ sampling from the truncated Beta distribution.
+* The function `update_P` does this: it computes the posterior samples of the matrix $P$ given $\epsilon,A,z,k,\alpha$ and $\beta$ sampling from the truncated Beta distribution.
 ```{r,include=FALSE}
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
 {
