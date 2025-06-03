@@ -553,7 +553,7 @@ for (i in (1:n_it)){
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
-Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+Let us plot an histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 
 ```{r,echo=FALSE}
 cluster_df <- data.frame(n_clusters = row_unique_n)
@@ -577,7 +577,9 @@ ggplot(rand_df, aes(x = "", y = rand_index)) +
         axis.ticks.x = element_blank())
 ```
 
-The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging (according to the real labels) to the first block are assigned to group $1$, while the other nodes (belonging to the second and third block) tend to be clustered together in a single group. This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels. In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
+The histogram shows that, for the majority of the iterations, the estimated number of communities is two: all the nodes belonging to the first block, according to the real labels, are assigned to group $1$, while the other nodes belonging to the second and third block, tend to be clustered together in a single group.  
+This may be due to the fact that the algorithm implements a Gibbs sampler for SBM which does not impose constraints on $P$, and in particular it does not require assortativity (it does not enforce separation): we do not force the matrix $P$ to have probabilities of connection within groups higher than probabilities of connection between groups. So, blocks that have similar connectivity structures may be grouped together regardless of their true labels.   
+In our case, indeed, concerning the entries of $P$, block $2$ and block $3$ appear to be quite similar: they differ from block $1$ much more than they differ from each other, and they could credibly be aggregated in a cluster corresponding to a "sparsely connected zone" of the graph.
 
 Even though one community is not detected, the adjusted Rand index is quite high: considering the way the Rand index is computed, this result makes sense, since the first community, which has the largest number of nodes (it contains $60$ nodes out of $100$), is detected. So the algorithm appears to have an overall acceptable accuracy, even though one community is completely missed. Notice that there are no outliers, meaning that the algorithm does not have peaks of accuracy (or cases of very low accuracy), but rather a stable performance across the iterations.
 
@@ -595,7 +597,7 @@ for (i in (1:n_it)){
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
-Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+Let us plot an histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 ```{r,echo=FALSE}
 cluster_df <- data.frame(n_clusters = row_unique_n)
 
@@ -620,13 +622,16 @@ ggplot(rand_df, aes(x = "", y = rand_index)) +
 
 The histogram shows again that, for the majority of the iterations, the estimated number of communities is two: even in the overfitted case, the fact that we do not require assortativity still implies that blocks that have similar connectivity structures may be grouped together regardless of their true labels and the input number of communities. However, the number of times $3$ communities have been estimated has slightly increased.
 
-The adjusted Rand index is still quite high, even though this time there are some outliers.
+The adjusted Rand index is still quite high, even though this time there are some outliers,
+indicating that some clustering solution perform particularly poorly. 
+
 
 #  Monte Carlo simulation for Gibbs sampler for assortative SBM
 
 We run the second algorithm $100$ times, each time for a new set of connections generated with the function `createA`. For each run we compute the estimated number of communities and the adjusted Rand index between the estimated partition and the true partition `z_{true}`.
 
 We start with $k=3$.
+
 ```{r Montecarlo Simulation two k equal three}
 set.seed(1234)
 n_it = 100
@@ -634,13 +639,14 @@ MAP_partition_mat_3 <- matrix(NA, ncol=n, nrow=n_it)
 randindex_vec= rep(0,n_it)
 for (i in (1:n_it)){
   A <- createA(P_true)
-  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=3 , B=B , alpha=alpha , beta=beta, gamma =gamma)
+  MAP_partition_mat_3[i,]<-sampler_assortative_SBM(A=A, k=3 , B=B , alpha=alpha 
+                                                   , beta=beta, gamma =gamma)
   randindex_vec[i] <- adjustedRandIndex(MAP_partition_mat_3[i,], z_true)
 }
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
-Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+Let us plot an histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 ```{r,echo=FALSE}
 cluster_df <- data.frame(n_clusters = row_unique_n)
 
@@ -663,9 +669,10 @@ ggplot(rand_df, aes(x = "", y = rand_index)) +
         axis.ticks.x = element_blank())
 ```
 
-Again, we observe that, for the majority of the iterations, the estimated number of communities is two. However, the frequency of $3$ clusters has increased sharply with respect to what we obtained with the first algorithm: it approaches $20$ out of $100$, while with the first algorithm the frequency of $3$ clusters was essentially negligible. Also, the mean Rand index has slightly increased.
+Again, we observe that, for the majority of the iterations, the estimated number of communities is two. However, the frequency of $3$ clusters has increased sharply with respect to what we obtained with the first algorithm: it approaches $20$ out of $100$, while with the first algorithm the frequency of $3$ clusters was essentially negligible.     
+The mean Rand index has slightly increased, also we notice positive outlier meaning that the algorithm performs very well. 
 
-We conclude that assortativity in the SBM has some effect in allowing the sampler to detect the correct number of communities, but not as much as one might expect from the theoretical model. In our case, indeed, the second and third community are maybe too similar to be consistently separated from the sampler. 
+We conclude that assortativity in the SBM has some effect in allowing the sampler to detect the correct number of communities, but not as much as one might expect from the theoretical model. In our case, indeed, the second and third community are maybe too similar to be consistently separated.  
 
 
 We repeat the same simulation with $k=4$.
@@ -682,7 +689,7 @@ for (i in (1:n_it)){
 row_unique_n <- apply(MAP_partition_mat_3, 1, function(x) length(unique(x)))
 ```
 
-Let us plot a histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
+Let us plot an histogram of the estimated number of communities and a boxplot of the adjusted Rand index.
 ```{r,echo=FALSE}
 cluster_df <- data.frame(n_clusters = row_unique_n)
 
