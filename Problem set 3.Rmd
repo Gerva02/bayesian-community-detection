@@ -85,7 +85,7 @@ Specifically, given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges bet
 \begin{align}
 O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
  & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
- & = (q^{a})^tAq^{b}
+& = (q^{a})^tAq^{b}
 \end{align}
 
 where we have used the fact that if $i=j$ then $A_{ij}=0$.
@@ -467,12 +467,12 @@ legend("topright",
 ```
 
 We also need to update $P$ conditional on $\epsilon$, $A$ and $z$, according to equation (9):
-$$
+
 \begin{align}
 P_{aa} \mid \epsilon, A, z &\sim \text{Beta}{(\epsilon,1)}\left(O_{aa}(z) + \alpha, n_{aa}(z) - O_{aa}(z) + \beta\right), \quad 1 \leq a \leq k, \\
 P_{ab} \mid \epsilon, A, z &\sim \text{Beta}{(0,\epsilon)}\left(O_{ab}(z) + \alpha, n_{ab}(z) - O_{ab}(z) + \beta \right), \quad 1 \leq a < b \leq k.
 \end{align}
-$$
+
 We do this with the function `update_P`, which computes the posterior samples of the matrix $P$ given $\epsilon,A,z,k,\alpha$ and $\beta$ sampling from the truncated Beta distribution.
 ```{r}
 update_P = function(epsilon,A,z,k_in,alpha,beta) 
