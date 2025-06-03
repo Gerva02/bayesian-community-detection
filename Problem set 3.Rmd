@@ -83,8 +83,8 @@ Considering that the algorithm we will implement will be executed a large number
 
 Specifically, given $a \neq b$, we may see $O_{a,b}(z)$, the number of edges between group $a$ and group $b$ in the graph, as an element of a matrix $O$ of size $k \times k$:
 \begin{align}
-O_{ab}(z) & =  \sum_{i\neq j}^{}\mathbb{1}(z_{i}= a , z_{j}=b)A_{ij}\\
- & = \sum_{i=1}^n \sum_{j=1}^n\mathbb{1}\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } \mathbb{1}\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
+O_{ab}(z) & =  \sum_{i\neq j}^{} 1(z_{i}= a , z_{j}=b)A_{ij}\\
+ & = \sum_{i=1}^n \sum_{j=1}^n 1\underbrace{ (z_{i}= a ) }_{ q^{a} _{i} } 1\underbrace{ ( z_{j}=b) }_{ q_{j}^{b} }A_{ij}  \\
 & = (q^{a})^tAq^{b}
 \end{align}
 
@@ -166,7 +166,7 @@ burn_in=500
 ```
 
 * The function `prior_prob` computes the prior predictive assignment probabilities $p(z_i = a \mid z_{-i}) = \frac{n_a(z_{-i}) + \gamma}{n - 1 + \gamma k}$, given the vector of labels $z$, the number of communities $k$ and the parameter $\gamma$. The output is a vector containing the values of $p(z_i = a \mid z_{-i})$ for each value of $a$. This function will be used in the Gibbs sampler to compute the prior probabilities of each label, which are needed to update the labels in the Gibbs sampling process.
-We define $n_a(z) = \sum_{i = 1}^n  \mathbb{1}(z_i = a)$ as the number of nodes assigned to block $a$ and  $n_a(z_{-i})$ the number of nodes assigned to block $a$, excluding the $i$-th node. These quantities are computed using the function `N_a`, taking as input a vector of labels $z$ and the number of communities $k$.
+We define $n_a(z) = \sum_{i = 1}^n  1(z_i = a)$ as the number of nodes assigned to block $a$ and  $n_a(z_{-i})$ the number of nodes assigned to block $a$, excluding the $i$-th node. These quantities are computed using the function `N_a`, taking as input a vector of labels $z$ and the number of communities $k$.
 ```{r,include=FALSE}
 # input: z and k
 # output:  k-dimensional vector with number of elements for each block
@@ -712,5 +712,5 @@ ggplot(rand_df, aes(x = "", y = rand_index)) +
 ```
 
 
-In the overfitted case results do not change significantly from the previous case: there is a small number of iterations where the algorithm fails seriously, detecting $4$ communities, but the overall performance is similar; the Rand index has slightly decreased. 
+In the overfitted case results do not change significantly from the previous case: there is a small number of iterations where the algorithm fails seriously, detecting $4$ communities, but the overall performance is similar; the mean Rand index has slightly decreased. 
 
