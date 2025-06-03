@@ -183,8 +183,8 @@ N_a(z,k)
 # output: vector of prior prob for each a 
 prior_prob <-function(k_in,z_in,ind,gamma_in){
   p_zi <- rep(0,k_in)
-  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+ gamma_in)
-           /(n-1+gamma_in*k_in)
+  p_zi <- ((N_a(z_in,k_in)-as.integer(seq_len(k_in) == z_in[ind]))+gamma_in)/
+            (n-1+gamma_in*k_in)
   return(p_zi ) 
 }
 
